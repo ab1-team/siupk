@@ -262,12 +262,15 @@
                                 <span class="btn-inner--icon"><i class="fas fa-code-pull-request"></i></span>
                             </button>
                                 
-                                <button type="button" data-idt="{{ $trx->idt }}"
-                                    class="btn btn-secondary btn-icon-only btn-tooltip btn-edit"
-                                    data-bs-toggle="tooltip" data-bs-placement="top" title="edit"
-                                    data-container="body" data-animation="true">
-                                    <span class="btn-inner--icon"><i class="fas fa-edit"></i></span>
-                                </button>
+                                {{-- Tombol edit sementara disembunyikan --}}
+                                @if (1 == 0)
+                                    <button type="button" data-idt="{{ $trx->idt }}"
+                                        class="btn btn-secondary btn-icon-only btn-tooltip btn-edit"
+                                        data-bs-toggle="tooltip" data-bs-placement="top" title="edit"
+                                        data-container="body" data-animation="true">
+                                        <span class="btn-inner--icon"><i class="fas fa-edit"></i></span>
+                                    </button>
+                                @endif
                             @if (!$is_ben)
                                 <button type="button" data-idt="{{ $trx->idt }}"
                                     class="btn btn-github btn-icon-only btn-tooltip btn-delete"
