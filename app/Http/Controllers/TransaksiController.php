@@ -459,7 +459,7 @@ class TransaksiController extends Controller
         $insert = Saldo::insert($saldo_tutup_buku);
 
         Transaksi::whereIn('keterangan_transaksi', $trx['delete'])->delete();
-        $transaksi = Transaksi::insert($trx['insert']);
+        $transaksi = Transaksi::insertWithTimestamps($trx['insert']);
 
         return response()->json([
             'success' => true,
@@ -928,7 +928,7 @@ class TransaksiController extends Controller
                     'id_user' => auth()->user()->id
                 ];
             }
-            Transaksi::insert($transaksi);
+            Transaksi::insertWithTimestamps($transaksi);
 
             $jasa_pinjaman = ($pinkel->pros_jasa / 100) * $pinkel->alokasi;
             foreach ($pinjaman_anggota as $pa) {
@@ -1219,7 +1219,7 @@ class TransaksiController extends Controller
                     'id_user' => auth()->user()->id
                 ];
             }
-            Transaksi::insert($transaksi);
+            Transaksi::insertWithTimestamps($transaksi);
 
             $jasa_pinjaman = ($pinj_a->pros_jasa / 100) * $pinj_a->alokasi;
 
@@ -1987,7 +1987,7 @@ class TransaksiController extends Controller
                     'id_user' => auth()->user()->id
                 ];
             }
-            $reversal = Transaksi::insert($trx_reversal);
+            $reversal = Transaksi::insertWithTimestamps($trx_reversal);
 
             $pinjaman_anggota = $pinkel->pinjaman_anggota;
             foreach ($pinjaman_anggota as $pa) {

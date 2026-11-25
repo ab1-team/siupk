@@ -24,6 +24,22 @@ class Transaksi extends Model
         $this->table = 'transaksi_' . Session::get('lokasi');
     }
 
+    public static function insertWithTimestamps(array $rows)
+    {
+        if (empty($rows)) {
+            return true;
+        }
+
+        $now = now();
+
+        foreach ($rows as &$row) {
+            $row['created_at'] = $row['created_at'] ?? $now;
+            $row['updated_at'] = $row['updated_at'] ?? $now;
+        }
+
+        return static::query()->insert($rows);
+    }
+
     public function angs()
     {
         return $this->hasMany(Transaksi::class, ['idtp', 'tgl_transaksi'], ['idtp', 'tgl_transaksi']);

@@ -371,7 +371,7 @@ class PinjamanAnggotaController extends Controller
             $jasa_anggota = $hapus_jasa;
         }
 
-        Transaksi::insert($transaksi);
+        Transaksi::insertWithTimestamps($transaksi);
         Penghapusan::insert([
             'lokasi' => Session::get('lokasi'),
             'id_pinj' => $pinjaman->id_pinkel,
