@@ -44,6 +44,9 @@ $t_kolek3 = 0;
 </table>
 
 <table border="0" width="100%" cellspacing="0" cellpadding="0" style="font-size: 11px; table-layout: fixed;">
+    @if (($type ?? null) === 'preview')
+    <thead>
+    @endif
     <tr>
         <th class="t l b" width="2%">No</th>
         <th class="t l b" width="14%">Kelompok - Loan ID</th>
@@ -56,6 +59,10 @@ $t_kolek3 = 0;
         <th class="t l b" width="10%">Diragukan</th>
         <th class="t l b r" width="10%">Macet</th>
     </tr>
+    @if (($type ?? null) === 'preview')
+    </thead>
+    <tbody>
+    @endif
 
     @foreach ($jpp->pinjaman_kelompok as $pinkel)
     @php
@@ -290,6 +297,9 @@ $t_kolek3 = 0;
                                             </td>
                                         </tr>
                                         @endif
+    @if (($type ?? null) === 'preview')
+    </tbody>
+    @endif
 </table>
 @endforeach
 
@@ -333,6 +343,9 @@ $t_kolek3 = 0;
 </table>
 
 <table border="0" width="100%" cellspacing="0" cellpadding="0" style="font-size: 11px; table-layout: fixed;">
+    @if (($type ?? null) === 'preview')
+    <thead>
+    @endif
     <tr>
         <th class="t l b" width="2%">No</th>
         <th class="t l b" width="14%">Kelompok - Loan ID</th>
@@ -345,6 +358,10 @@ $t_kolek3 = 0;
         <th class="t l b" width="10%">Diragukan</th>
         <th class="t l b r" width="10%">Macet</th>
     </tr>
+    @if (($type ?? null) === 'preview')
+    </thead>
+    <tbody>
+    @endif
 
     @foreach ($jpp_i->pinjaman_individu as $pinj_i)
     @php
@@ -579,6 +596,9 @@ $t_kolek3 = 0;
                                             </td>
                                         </tr>
                                         @endif
+    @if (($type ?? null) === 'preview')
+    </tbody>
+    @endif
 </table>
 @endforeach
 @endsection

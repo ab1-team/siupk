@@ -1,4 +1,7 @@
 @php
+    $isPreview = ($type ?? null) === 'preview';
+    $printOrientation = $print_orientation ?? null;
+
     if ($type == 'excel') {
         header('Content-type: application/vnd-ms-excel');
         header(
@@ -87,69 +90,101 @@
         .b {
             border-bottom: 1px solid #000;
         }
+
+        @if ($isPreview)
+            html {
+                margin: 0 !important;
+            }
+
+            body {
+                margin: 0;
+            }
+
+            header {
+                position: static;
+                top: auto;
+                left: auto;
+                right: auto;
+            }
+
+            main {
+                top: auto !important;
+            }
+
+            table.print-wrapper {
+                width: 100%;
+                border-collapse: collapse;
+            }
+
+            table.print-wrapper>thead>tr>td,
+            table.print-wrapper>tbody>tr>td {
+                padding: 0 !important;
+            }
+
+            @page {
+                margin: 40px;
+
+                @if ($printOrientation)
+                    size: A4 {{ $printOrientation }};
+                @else
+                    size: A4;
+                @endif
+            }
+
+            @media print {
+
+                html,
+                body,
+                main {
+                    margin: 0 !important;
+                    padding: 0 !important;
+                }
+            }
+
+        @endif
     </style>
 </head>
 
 <body>
-    <header>
-        @if ($laporan == 'surat_pengantar')
-            <table width="100%" style="border-bottom: 1px double #000; border-width: 4px;">
+    @if ($isPreview)
+        <table class="print-wrapper">
+            <thead>
                 <tr>
-                    <td width="70">
-                        <img src="../storage/app/public/logo/{{ $logo }}" height="70"
-                            alt="{{ $kec->id }}">
-                    </td>
-                    <td align="center">
-                        <div>{{ strtoupper($nama_lembaga) }}</div>
-                        <div>
-                            <b>{{ strtoupper($nama_kecamatan) }}</b>
-                        </div>
-                        <div style="font-size: 10px; color: grey;">
-                            <i>{{ $nomor_usaha }}</i>
-                        </div>
-                        <div style="font-size: 10px; color: grey;">
-                            <i>{{ $info }}</i>
-                        </div>
-                        <div style="font-size: 10px; color: grey;">
-                            <i>{{ $email }}</i>
-                        </div>
-                    </td>
+                    <td>@include('pelaporan.layout.header')</td>
                 </tr>
-            </table>
-        @else
-            <table width="100%" style="border-bottom: 1px solid grey;">
+            </thead>
+            <tbody>
                 <tr>
-                    <td width="30">
-                        <img src="../storage/app/public/logo/{{ $logo }}" width="40"
-                            alt="{{ $logo }}">
-                    </td>
                     <td>
-                        <div style="font-size: 12px;">{{ strtoupper($nama_lembaga) }}</div>
-                        <div style="font-size: 12px;">
-                            <b>{{ strtoupper($nama_kecamatan) }}</b>
-                        </div>
-                        <div style="font-size: 8px;">
-                            {{ $nomor_usaha }}
-                        </div>
-                        <div style="font-size: 8px;">
-                            <i>{{ $info }}</i>
-                        </div>
+                        <main>
+                            @yield('content')
+                        </main>
                     </td>
                 </tr>
-            </table>
-        @endif
-    </header>
+            </tbody>
+        </table>
 
-    @php
-        $style = 'position: relative; top: 60px; font-size: 12px; padding-bottom: 37.79px;';
-        if ($laporan == 'surat_pengantar') {
-            $style = 'margin-top: 80px; font-size: 12px; padding-bottom: 37.79px;';
-        }
-    @endphp
+        <script>
+            window.addEventListener('load', function() {
+                setTimeout(function() {
+                    window.print();
+                }, 250);
+            });
+        </script>
+    @else
+        @include('pelaporan.layout.header')
 
-    <main style="{{ $style }}">
-        @yield('content')
-    </main>
+        @php
+            $style = 'position: relative; top: 60px; font-size: 12px; padding-bottom: 37.79px;';
+            if ($laporan == 'surat_pengantar') {
+                $style = 'margin-top: 80px; font-size: 12px; padding-bottom: 37.79px;';
+            }
+        @endphp
+
+        <main style="{{ $style }}">
+            @yield('content')
+        </main>
+    @endif
 </body>
 
 </html>

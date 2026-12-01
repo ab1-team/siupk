@@ -146,6 +146,9 @@ $empty = false;
         <col style="width:13%">
         <col style="width:7%">
     </colgroup>
+    @if (($type ?? null) === 'preview')
+    <thead>
+    @endif
     <tr align="center" height="30px" class="style9">
         <th rowspan="2" class="left bottom">No</th>
         <th rowspan="2" class="left bottom">Peminjam - Loan ID</th>
@@ -163,6 +166,10 @@ $empty = false;
         <th class="left bottom">%</th>
         <th class="left bottom">Keterangan</th>
     </tr>
+    @if (($type ?? null) === 'preview')
+    </thead>
+    <tbody>
+    @endif
 
     @php
     $sumalokasi = 0;
@@ -366,7 +373,12 @@ $empty = false;
                                                     {{ $tahun - 1 }}.</td>
                                             </tr>
                                             @endif
+    @if (($type ?? null) === 'preview')
+    <tr>
+        <td colspan="10" style="padding: 0 !important;">
+    @else
 </table>
+    @endif
 <table class="p" border="0" align="center" width="96%" cellspacing="0" cellpadding="0" style="font-size: 12px;">
     <tr>
         <td colspan="13">
@@ -375,6 +387,12 @@ $empty = false;
         </td>
     </tr>
 </table>
+    @if (($type ?? null) === 'preview')
+        </td>
+    </tr>
+    </tbody>
+</table>
+    @endif
 @endforeach
 
 @foreach ($jenis_pp_i as $jpp)
@@ -442,6 +460,9 @@ $empty = false;
         <col style="width:13%">
         <col style="width:7%">
     </colgroup>
+    @if (($type ?? null) === 'preview')
+    <thead>
+    @endif
     <tr align="center" height="30px" class="style9">
         <th rowspan="2" class="left bottom">No</th>
         <th rowspan="2" class="left bottom">Peminjam - Loan ID</th>
@@ -459,6 +480,10 @@ $empty = false;
         <th class="left bottom">%</th>
         <th class="left bottom">Keterangan</th>
     </tr>
+    @if (($type ?? null) === 'preview')
+    </thead>
+    <tbody>
+    @endif
 
     @php
     $sumalokasi = 0;
@@ -657,7 +682,12 @@ $empty = false;
                                                     {{ $tahun - 1 }}.</td>
                                             </tr>
                                             @endif
+    @if (($type ?? null) === 'preview')
+    <tr>
+        <td colspan="10" style="padding: 0 !important;">
+    @else
 </table>
+    @endif
 <table class="p" border="0" align="center" width="96%" cellspacing="0" cellpadding="0" style="font-size: 12px;">
     <tr>
         <td colspan="13">
@@ -666,6 +696,12 @@ $empty = false;
         </td>
     </tr>
 </table>
+    @if (($type ?? null) === 'preview')
+        </td>
+    </tr>
+    </tbody>
+</table>
+    @endif
 @endforeach
 
 @endsection

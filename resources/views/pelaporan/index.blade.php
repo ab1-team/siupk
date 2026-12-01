@@ -96,6 +96,7 @@
 
             <button type="button" id="SimpanSaldo" class="btn btn-sm btn-danger me-2">Simpan Saldo</button>
             <button type="button" id="Excel" class="btn btn-sm btn-success me-2">Excel</button>
+            <button type="button" id="Pdf" class="btn btn-sm btn-primary me-2">PDF</button>
             <button type="button" id="Preview" class="btn btn-sm btn-github">Preview</button>
         </div>
     </div>
@@ -179,10 +180,25 @@
             theme: 'snow'
         });
 
-        $(document).on('click', '#Preview', async function(e) {
+        $(document).on('click', '#Pdf', async function(e) {
             e.preventDefault()
 
             $(this).parent('div').parent('div').find('form').find('#type').val('pdf')
+            var file = $('select#laporan').val()
+            if (file == 'calk') {
+                await $('textarea#sub_laporan').val(quill.container.firstChild.innerHTML)
+            }
+
+            var form = $('#FormPelaporan')
+            if (file != '') {
+                form.submit()
+            }
+        })
+
+        $(document).on('click', '#Preview', async function(e) {
+            e.preventDefault()
+
+            $(this).parent('div').parent('div').find('form').find('#type').val('preview')
             var file = $('select#laporan').val()
             if (file == 'calk') {
                 await $('textarea#sub_laporan').val(quill.container.firstChild.innerHTML)

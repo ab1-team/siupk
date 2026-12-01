@@ -55,6 +55,9 @@
             </tr>
         </table>
         <table border="0" width="100%" cellspacing="0" cellpadding="0" style="font-size: 8px; table-layout: fixed;">
+            @if (($type ?? null) === 'preview')
+                <thead>
+            @endif
             <tr style="background: rgb(230, 230, 230); font-weight: bold;">
                 <th class="t l b" rowspan="2" width="17%">Kelompok - Loan ID</th>
                 <th class="t l b" rowspan="2" width="2%">Kel</th>
@@ -81,6 +84,11 @@
                 <th class="t l b" width="6%">Pokok</th>
                 <th class="t l b r" width="6%">Jasa</th>
             </tr>
+
+            @if (($type ?? null) === 'preview')
+                </thead>
+                <tbody>
+            @endif
 
             @foreach ($jpp->pinjaman_kelompok as $pinkel)
                 @php
@@ -432,6 +440,9 @@
                         </table>
                     </td>
                 </tr>
+            @endif
+            @if (($type ?? null) === 'preview')
+                </tbody>
             @endif
         </table>
     @endforeach
