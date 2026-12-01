@@ -29,6 +29,7 @@ use App\Models\Simpanan;
 use App\Models\Transaksi;
 use App\Models\User;
 use App\Utils\Keuangan;
+use App\Utils\ReportAggregator;
 use App\Utils\Tanggal;
 use DB;
 use Dompdf\Dompdf;
@@ -472,12 +473,6 @@ class PelaporanController extends Controller
                     ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                     ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinj_i'] . '.status', 'A'],
@@ -525,15 +520,6 @@ class PelaporanController extends Controller
                     ->join($tb_kel, $tb_kel . '.id', '=', $tb_pinkel . '.id_kel')
                     ->join('desa', $tb_kel . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withCount('pinjaman_anggota')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $bulan = $data['tahun'] . '-' . $data['bulan'];
-                        $query->whereBetween('tgl_transaksi', [$bulan . '-01', $bulan . '-' . date('t', strtotime($bulan . '-01'))]);
-                    }], 'realisasi_pokok')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $bulan = $data['tahun'] . '-' . $data['bulan'];
-                        $query->whereBetween('tgl_transaksi', [$bulan . '-01', $bulan . '-' . date('t', strtotime($bulan . '-01'))]);
-                    }], 'realisasi_jasa')
                     ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinkel'] . '.status', 'A'],
@@ -563,8 +549,18 @@ class PelaporanController extends Controller
 
 
         $data['laporan'] = 'Pinjaman Aktif';
+        $data['jenis_pp_i']->each(function ($jpp) {
+            $jpp->pinjaman_individu->load('pinj_i.rencanaTerakhir');
+        });
+        $data['jenis_pp']->each(function ($jpp) {
+            $jpp->pinjaman_kelompok->load('rencanaTerakhir');
+        });
+
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.ojk.daftar_rincian_pinjamanaktif', $data)->render();
-        \Illuminate\Support\Facades\Cache::put($cacheKey, $view, 60);
+        if ($data['type'] !== 'preview') {
+            \Illuminate\Support\Facades\Cache::put($cacheKey, $view, 60);
+        }
 
         if ($data['type'] == 'pdf') {
             $pdf = PDF::loadHTML($view)->setPaper('A4', 'landscape')->output();
@@ -653,7 +649,9 @@ class PelaporanController extends Controller
 
         $data['laporan'] = 'Pinjaman Lunas';
         $view = view('pelaporan.view.ojk.rincian_pinjaman_lunas', $data)->render();
-        \Illuminate\Support\Facades\Cache::put($cacheKey, $view, 60);
+        if ($data['type'] !== 'preview') {
+            \Illuminate\Support\Facades\Cache::put($cacheKey, $view, 60);
+        }
 
         if ($data['type'] == 'pdf') {
             $pdf = PDF::loadHTML($view)->setPaper('A4', 'landscape')->output();
@@ -1031,12 +1029,6 @@ class PelaporanController extends Controller
                     ->join($tb_kel, $tb_kel . '.id', '=', $tb_pinkel . '.id_kel')
                     ->join('desa', $tb_kel . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinkel'] . '.status', 'A'],
@@ -1094,12 +1086,6 @@ class PelaporanController extends Controller
                     ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                     ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinj_i'] . '.status', 'A'],
@@ -1149,6 +1135,14 @@ class PelaporanController extends Controller
         ])->get();
 
 
+        $data['jenis_pp_i']->each(function ($jpp) {
+            $jpp->pinjaman_individu->load('pinj_i.rencanaTerakhir');
+        });
+        $data['jenis_pp']->each(function ($jpp) {
+            $jpp->pinjaman_kelompok->load('rencanaTerakhir');
+        });
+
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.ojk.kolekbilitas_pinjaman', $data)->render();
         $this->putOjkCache($cacheKey, 'html', $view);
 
@@ -2499,12 +2493,6 @@ private function pemanfaat_aktif(array $data)
                     ->join($tb_kel, $tb_kel . '.id', '=', $tb_pinkel . '.id_kel')
                     ->join('desa', $tb_kel . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinkel'] . '.status', 'A'],
@@ -2547,11 +2535,14 @@ private function pemanfaat_aktif(array $data)
             'pinjaman_kelompok.angsuran_pokok'
         ])->get();
 
+        $this->attachRealisasiBulanIniKelompok($data['jenis_pp'], $data['tahun'], $data['bulan']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn . '-01-01'],
             ['status', 'L']
         ])->with('saldo', 'target')->get();
 
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.perkembangan_piutang.lpp_kelompok', $data)->render();
 
         if ($data['type'] == 'pdf') {
@@ -2635,6 +2626,57 @@ private function pemanfaat_aktif(array $data)
         }
     }
 
+    /**
+     * Hitung total realisasi pokok & jasa bulan berjalan untuk semua pinjaman
+     * individu dalam satu query agregat, lalu tempelkan ke masing-masing model.
+     *
+     * Menggantikan withSum() yang menghasilkan subquery berkorelasi per baris.
+     * Untuk lokasi dengan ribuan pinjaman, subquery tersebut memicu timeout
+     * (Cloudflare 524) karena real_angsuran_i_* di-scan berulang kali.
+     */
+    private function attachRealisasiBulanIni($jenis_pp, string $tahun, string $bulan)
+    {
+        $loans = $jenis_pp->flatMap(function ($jpp) {
+            return $jpp->pinjaman_individu;
+        });
+
+        $sums = ReportAggregator::realSumByLoan(
+            'real_angsuran_i_' . Session::get('lokasi'),
+            $loans->pluck('id')->all(),
+            $tahun . '-' . $bulan . '-01',
+            date('Y-m-t', strtotime($tahun . '-' . $bulan . '-01'))
+        );
+
+        foreach ($loans as $loan) {
+            $sum = $sums->get((string) $loan->id);
+            $loan->setAttribute('real_i_sum_realisasi_pokok', $sum->total_pokok ?? 0);
+            $loan->setAttribute('real_i_sum_realisasi_jasa', $sum->total_jasa ?? 0);
+        }
+    }
+
+    /**
+     * Padanan attachRealisasiBulanIni() untuk pinjaman kelompok.
+     */
+    private function attachRealisasiBulanIniKelompok($jenis_pp, string $tahun, string $bulan)
+    {
+        $loans = $jenis_pp->flatMap(function ($jpp) {
+            return $jpp->pinjaman_kelompok;
+        });
+
+        $sums = ReportAggregator::realSumByLoan(
+            'real_angsuran_' . Session::get('lokasi'),
+            $loans->pluck('id')->all(),
+            $tahun . '-' . $bulan . '-01',
+            date('Y-m-t', strtotime($tahun . '-' . $bulan . '-01'))
+        );
+
+        foreach ($loans as $loan) {
+            $sum = $sums->get((string) $loan->id);
+            $loan->setAttribute('real_sum_realisasi_pokok', $sum->total_pokok ?? 0);
+            $loan->setAttribute('real_sum_realisasi_jasa', $sum->total_jasa ?? 0);
+        }
+    }
+
     private function pinjaman_individu(array $data)
     {
         $thn = $data['tahun'];
@@ -2668,12 +2710,6 @@ private function pemanfaat_aktif(array $data)
                     ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                     ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinj_i'] . '.status', 'A'],
@@ -2723,11 +2759,14 @@ private function pemanfaat_aktif(array $data)
             'pinjaman_individu.angsuran_pokok'
         ])->get();
 
+        $this->attachRealisasiBulanIni($data['jenis_pp'], $data['tahun'], $data['bulan']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn . '-01-01'],
             ['status', 'L']
         ])->with('saldo', 'target')->get();
 
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.perkembangan_piutang.lpp_individu', $data)->render();
 
         if ($data['type'] == 'pdf') {
@@ -2770,12 +2809,6 @@ private function pemanfaat_aktif(array $data)
                     ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                     ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinj_i'] . '.status', 'A'],
@@ -2825,11 +2858,14 @@ private function pemanfaat_aktif(array $data)
             'pinjaman_individu.angsuran_pokok'
         ])->get();
 
+        $this->attachRealisasiBulanIni($data['jenis_pp'], $data['tahun'], $data['bulan']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn . '-01-01'],
             ['status', 'L']
         ])->with('saldo', 'target')->get();
 
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.perkembangan_piutang.lpp_individu_desa', $data)->render();
 
         if ($data['type'] == 'pdf') {
@@ -2873,12 +2909,6 @@ private function pemanfaat_aktif(array $data)
                     ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                     ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real_i' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinj_i'] . '.status', 'A'],
@@ -2928,11 +2958,14 @@ private function pemanfaat_aktif(array $data)
             'pinjaman_individu.angsuran_pokok'
         ])->get();
 
+        $this->attachRealisasiBulanIni($data['jenis_pp'], $data['tahun'], $data['bulan']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn . '-01-01'],
             ['status', 'L']
         ])->with('saldo', 'target')->get();
 
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.perkembangan_piutang.lpp_individu_per_desa', $data)->render();
 
         if ($data['type'] == 'pdf') {
@@ -2974,12 +3007,6 @@ private function pemanfaat_aktif(array $data)
                     ->join($tb_kel, $tb_kel . '.id', '=', $tb_pinkel . '.id_kel')
                     ->join('desa', $tb_kel . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_pokok')
-                    ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                    }], 'realisasi_jasa')
                     ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinkel'] . '.status', 'A'],
@@ -3021,11 +3048,14 @@ private function pemanfaat_aktif(array $data)
             }
         ])->get();
 
+        $this->attachRealisasiBulanIniKelompok($data['jenis_pp'], $data['tahun'], $data['bulan']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn . '-01-01'],
             ['status', 'L']
         ])->with('saldo', 'target')->get();
 
+        $data['print_orientation'] = 'landscape';
         $view = view('pelaporan.view.perkembangan_piutang.lpp_desa', $data)->render();
 
         if ($data['type'] == 'pdf') {
@@ -4895,12 +4925,6 @@ private function pinjaman_individu_mingguan(array $data)
                 ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                 ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                 ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                ->withSum(['real_i' => function ($query) use ($data) {
-                    $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                }], 'realisasi_pokok')
-                ->withSum(['real_i' => function ($query) use ($data) {
-                    $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
-                }], 'realisasi_jasa')
                 ->whereIn($tb_pinj_i . '.sistem_angsuran', ['12', '25'])->where(function ($query) use ($data) {
                     $query->where([
                         [$data['tb_pinj_i'] . '.status', 'A'],
@@ -4949,6 +4973,8 @@ private function pinjaman_individu_mingguan(array $data)
         },
         'pinjaman_individu.angsuran_pokok'
     ])->get();
+
+    $this->attachRealisasiBulanIni($data['jenis_pp'], $data['tahun'], $data['bulan']);
 
     $data['lunas'] = PinjamanKelompok::where([
         ['tgl_lunas', '<', $thn . '-01-01'],
@@ -5425,6 +5451,12 @@ private function kolek_per_kelompok_mingguan(array $data)
 
     private function getOjkCacheOrNull(string $cacheKey, string $type): ?string
     {
+        // Preview HTML memakai layout berbeda (header berulang + auto print),
+        // jadi tidak boleh memakai cache HTML/PDF yang dipakai jalur biasa.
+        if ($type === 'preview') {
+            return null;
+        }
+
         $key = $type === 'pdf' ? $cacheKey . '_pdf' : $cacheKey;
         if (\Illuminate\Support\Facades\Cache::has($key)) {
             return \Illuminate\Support\Facades\Cache::get($key);
@@ -5434,6 +5466,10 @@ private function kolek_per_kelompok_mingguan(array $data)
 
     private function putOjkCache(string $cacheKey, string $type, $data)
     {
+        if ($type === 'preview') {
+            return;
+        }
+
         $key = $type === 'pdf' ? $cacheKey . '_pdf' : $cacheKey;
         \Illuminate\Support\Facades\Cache::put($key, $data, 60);
     }

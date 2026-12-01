@@ -99,6 +99,14 @@ class PinjamanKelompok extends Model
         return $this->hasOne(RencanaAngsuran::class, 'loan_id')->orderBy('jatuh_tempo', 'ASC');
     }
 
+    /**
+     * Baris rencana angsuran terakhir (id terbesar) untuk preload laporan.
+     */
+    public function rencanaTerakhir()
+    {
+        return $this->hasOne(RencanaAngsuran::class, 'loan_id')->orderBy('id', 'DESC');
+    }
+
     public function trx()
     {
         return $this->hasMany(Transaksi::class, 'id_pinj', 'id')->orderBy('tgl_transaksi', 'ASC')->orderBy('idtp', 'ASC');
@@ -137,6 +145,10 @@ class PinjamanKelompok extends Model
     {
         if (in_array($this->status, ['L', 'R', 'H'])) {
             return $this->tgl_lunas;
+        }
+
+        if ($this->relationLoaded('rencanaTerakhir')) {
+            return $this->rencanaTerakhir ? $this->rencanaTerakhir->jatuh_tempo : null;
         }
 
         $tableRencana = 'rencana_angsuran_' . Session::get('lokasi');
