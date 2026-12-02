@@ -1,68 +1,62 @@
 <?php
+
 namespace App\Http\Controllers;
 
+use App\Services\SimpananBatchGenerator;
 use Illuminate\Http\Request;
-use App\Models\Simpanan;
-use App\Models\Kecamatan;
-use App\Services\RealSimpananGenerator;
-use Session;
-use URL;
+use Illuminate\Support\Facades\Log;
 
 class GenerateBungaController extends Controller
 {
-    public function index(Request $request, RealSimpananGenerator $generator)
+    public function index()
     {
-        $kec = Kecamatan::where('web_kec', explode('//', URL::to('/'))[1])
-            ->orWhere('web_alternatif', explode('//', URL::to('/'))[1])
-            ->first();
+        return view('generate_simpanan.index');
+    }
 
-        if ($kec) {
-            Session::put('lokasi', $kec->id);
+    public function process(Request $request, SimpananBatchGenerator $batchGenerator)
+    {
+        @set_time_limit(300);
+
+        $phase = (string) $request->input('phase', 'process');
+        $lokasi = (int) $request->session()->get('lokasi');
+        $runId = $request->input('run_id');
+
+        try {
+            if ($phase === 'start') {
+                $result = $batchGenerator->start($lokasi, $request->input('cif'), $runId);
+            } elseif ($phase === 'process') {
+                $offset = (int) $request->input('offset', 0);
+
+                if ($offset < 0) {
+                    throw new \RuntimeException('Offset tidak valid.', 422);
+                }
+
+                $result = $batchGenerator->process($lokasi, $runId, $offset);
+            } else {
+                throw new \RuntimeException('Phase tidak valid.', 422);
+            }
+
+            return response()->json(['success' => true] + $result);
+        } catch (\Throwable $e) {
+            $status = (int) $e->getCode();
+
+            if (!in_array($status, [409, 422], true)) {
+                $status = 500;
+            }
+
+            if ($status === 500) {
+                Log::error('Generate simpanan gagal', [
+                    'phase' => $phase,
+                    'lokasi' => $lokasi,
+                    'run_id' => $runId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Terjadi kesalahan saat memproses generate simpanan.',
+            ], $status);
         }
-
-        $id = $request->get('id');
-        $start = intval($request->get('start', 0));
-        $perPage = intval($request->get('limit', 25));
-
-        if ($id === null || $id === '') {
-            return view('generate_simpanan.index');
-        }
-
-        if ($id === 'all') {
-            $ids = Simpanan::pluck('id')->toArray();
-        } else {
-            $ids = collect(explode(',', $id))
-                ->map(fn($i) => trim($i))
-                ->filter(fn($i) => is_numeric($i))
-                ->map(fn($i) => (int) $i)
-                ->toArray();
-        }
-
-        if (empty($ids)) {
-            return back()->with('error', 'ID tidak valid');
-        }
-
-        $total = Simpanan::whereIn('id', $ids)->count();
-
-        $simpananBatch = Simpanan::whereIn('id', $ids)
-            ->orderBy('id', 'ASC')
-            ->skip($start)
-            ->take($perPage)
-            ->get();
-
-        foreach ($simpananBatch as $simpanan) {
-            $generator->generateForCif((int) $simpanan->id);
-        }
-
-        $nextStart = $start + $perPage;
-        return view('generate_simpanan.result', [
-            'total' => $total,
-            'processed' => count($simpananBatch),
-            'start' => $nextStart,
-            'limit' => $perPage,
-            'id' => $id,
-            'isDone' => $nextStart > $total
-        ]);
     }
 }
-?>

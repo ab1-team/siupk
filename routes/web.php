@@ -394,6 +394,7 @@ Route::get('/pindah-buku', [PBController::class, 'index'])->name('pindah_buku.in
 Route::post('/pindah-buku', [PBController::class, 'pindahBuku'])->name('pindah_buku.pindahBuku')->middleware('auth');
 
 Route::get('/generate_simpanan', [GenerateBungaController::class, 'index'])->middleware('auth')->name('generate.simpanan');
+Route::post('/generate_simpanan/process', [GenerateBungaController::class, 'process'])->middleware('auth')->name('generate.simpanan.process');
 
 Route::get('/generate', [GenerateController::class, 'index']);
 Route::get('/generate/individu', [GenerateController::class, 'individu']);

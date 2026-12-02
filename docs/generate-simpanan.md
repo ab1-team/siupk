@@ -28,7 +28,8 @@ Semua proses dibungkus dalam `DB::transaction` agar gagal di tengah tidak mening
 | `JenisSimpanan` (model) | `app/Models/JenisSimpanan.php` | Tabel referensi produk simpanan; nomor rekening kas/simpanan/bunga/pajak/admin per produk (dipakai `KodeMutasiClassifier` untuk placeholder `jenis_simp.*`). |
 | `KodeMutasiClassifier` (service) | `app/Services/KodeMutasiClassifier.php` | Daftar aturan klasifikasi mutasi (15 rules). Mencocokkan debit/kredit transaksi terhadap pola prefix rekening atau placeholder JenisSimpanan. |
 | `RealSimpananGenerator` (service) | `app/Services/RealSimpananGenerator.php` | Logika terpusat delete-muat-klasifikasi-simpan + `DB::transaction` + logging. Delegasi klasifikasi ke `KodeMutasiClassifier`. |
-| `GenerateBungaController` | `app/Http/Controllers/GenerateBungaController.php` | Endpoint batch banyak CIF (`GET /generate_simpanan`). |
+| `SimpananBatchGenerator` (service) | `app/Services/SimpananBatchGenerator.php` | Orkestrasi batch: parsing CIF, hitung total, ambil 30 CIF per request, isolasi error per CIF, lock anti proses ganda. |
+| `GenerateBungaController` | `app/Http/Controllers/GenerateBungaController.php` | Halaman `GET /generate_simpanan` dan endpoint proses `POST /generate_simpanan/process`. |
 | `SimpananController::generateSimpanan` | `app/Http/Controllers/SimpananController.php` | Endpoint batch via `DB::table` (`GET /simpanan/generate`). |
 | `SimpananController::generateSimpanan2` | `app/Http/Controllers/SimpananController.php` | Endpoint single CIF via AJAX (`POST /simpanan/generate/{cif}`). |
 | `RegenerateRealSimpanan` (command) | `app/Console/Commands/RegenerateRealSimpanan.php` | CLI untuk re-generate massal. |
@@ -209,12 +210,22 @@ Contoh data aktif:
 
 ## 6. Endpoint & alur
 
-### 6.1 `GET /generate_simpanan`
-- Controller: `GenerateBungaController::index`
-- Middleware: `auth`
-- View input: `resources/views/generate_simpanan/index.blade.php` (form ID)
-- View progress: `resources/views/generate_simpanan/result.blade.php` (auto-submit 800 ms, looping `start += limit`)
-- Loop utama: `Simpanan::whereIn('id', $ids)->skip($start)->take($perPage)->get()` → `RealSimpananGenerator::generateForCif($simpanan->id)`.
+### 6.1 `GET /generate_simpanan` dan `POST /generate_simpanan/process`
+- Controller: `GenerateBungaController::index` (halaman) dan `GenerateBungaController::process` (JSON).
+- Middleware: `auth` + CSRF untuk POST.
+- View: `resources/views/generate_simpanan/index.blade.php` (satu halaman: form CIF, progress bar, log, retry batch, ringkasan).
+- Lokasi tenant: `session('lokasi')`, sama seperti tombol generate di detail simpanan.
+- Fase `start`:
+  - input kosong → hitung `COUNT(*)` dari `simpanan_anggota_<lokasi>`;
+  - input terisi → parsing CIF (koma/spasi/newline/titik koma), buang duplikat, laporkan token invalid dan CIF yang tidak ditemukan;
+  - menyimpan state run di cache dan mengembalikan `total`, `invalid`, `not_found`.
+- Fase `process`:
+  - memproses maksimal `SimpananBatchGenerator::BATCH_SIZE` (30) CIF per request;
+  - mode semua memakai `orderBy('id')->skip($offset)->take(30)` tanpa memuat semua CIF;
+  - setiap CIF dipanggil lewat `RealSimpananGenerator::generateForCif($cif, $lokasi)` di dalam `try/catch`, sehingga error satu CIF tidak menghentikan batch;
+  - retry batch aman karena generator melakukan delete+insert per CIF di dalam transaksi.
+- Lock: cache `generate-simpanan:run:<lokasi>` mencegah dua proses berjalan bersamaan; lock batch mencegah double processing.
+- Response JSON batch: `run_id`, `total`, `processed`, `next_offset`, `batch_count`, `success_count`, `failed_count`, `errors`, `all_errors`, `done`.
 
 ### 6.2 `GET /simpanan/generate`
 - Controller: `SimpananController::generateSimpanan`

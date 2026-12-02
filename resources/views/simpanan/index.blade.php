@@ -6,7 +6,7 @@
             <h3 class="card-title">Daftar Simpanan</h3>
             <div class="float-right">
 
-            <!--    <a href="{{ route('simpanan.generate') }}" class="btn btn-primary">Generate Simpanan</a> -->
+            <a href="{{ route('generate.simpanan') }}" class="btn btn-primary">Generate Simpanan</a>
             <a href="generate_bunga.php" class="btn btn-info " target="_blank">Generate Bunga</a>
 
             </div>
