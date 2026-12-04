@@ -20,7 +20,7 @@
                 <br>
                 <b>SANDI LKM {{ $kec->sandi_lkm }}</b>
                 <br>
-                <b>LAPORAN POSISI KEUANGAN</b>
+                <b>LAPORAN LABA RUGI</b>
                 <br>
                 <b>{{ strtoupper($sub_judul) }}</b>
             </td>
