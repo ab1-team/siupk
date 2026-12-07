@@ -172,6 +172,10 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
+                        <div id="WaConnected" class="alert alert-success text-center d-none mb-3">
+                            <i class="material-icons me-1">check_circle</i>
+                            WhatsApp berhasil terhubung.
+                        </div>
                         <div id="LayoutModalScanWA">
                             <div class="card">
                                 <div class="card-body">
@@ -215,6 +219,7 @@
         let pollTimer = null;
         let refreshTimer = null;
         let currentStatus = 'not_registered';
+        let scanCompleted = false;
 
         function applyWaStatus(status) {
             currentStatus = status;
@@ -256,6 +261,7 @@
         });
 
         function requestQr(url, mode) {
+            scanCompleted = false;
             setWaBusy(true);
 
             $.ajax({
@@ -288,6 +294,8 @@
                     } else {
                         $('#PairingCode').hide();
                     }
+                    $('#WaConnected').addClass('d-none');
+                    $('#LayoutModalScanWA').removeClass('d-none');
                     $('#ModalScanWA').modal('show');
                     startPolling();
                 },
@@ -313,12 +321,19 @@
             pollTimer = setInterval(function() {
                 $.get('/pengaturan/whatsapp/status/' + LOKASI_ID, function(res) {
                     if (res.status === 'connected') {
+                        scanCompleted = true;
                         stopPolling();
                         Toastr('success', 'WhatsApp Terhubung!');
-                        $('#ModalScanWA').modal('hide');
+                        $('#WaConnected').removeClass('d-none');
+                        $('#LayoutModalScanWA').addClass('d-none');
+
+                        setTimeout(function() {
+                            $('#ModalScanWA').modal('hide');
+                        }, 800);
+
                         setTimeout(function() {
                             window.location.reload();
-                        }, 600);
+                        }, 1400);
                     }
                 });
             }, 3000);
@@ -326,12 +341,20 @@
             // QR Evolution API berumur pendek. Refresh wajib lewat endpoint connect,
             // bukan create, supaya tidak memicu error "name already in use".
             refreshTimer = setTimeout(function() {
-                if (!pollTimer) {
+                if (!pollTimer || scanCompleted) {
                     return;
                 }
                 requestQr('/pengaturan/whatsapp/connect', 'connect');
             }, 30000);
         }
+
+        // Kalau modal ditutup manual sebelum scan berhasil, hentikan polling
+        // supaya QR tidak diminta ulang dan modal tidak muncul lagi.
+        $(document).on('hidden.bs.modal', '#ModalScanWA', function() {
+            if (!scanCompleted) {
+                stopPolling();
+            }
+        });
 
         $(document).on('click', '#BuatInstance', function(e) {
             e.preventDefault();
