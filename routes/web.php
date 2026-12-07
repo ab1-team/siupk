@@ -166,6 +166,8 @@ Route::put('/pengaturan/logo/{kec}', [SopController::class, 'logo'])->middleware
 Route::put('/pengaturan/calk/{kec}', [SopController::class, 'calk'])->middleware('auth');
 
 Route::post('/pengaturan/whatsapp/delete_session', [SopController::class, 'delete_whatsapp_session'])->middleware('auth');
+Route::post('/pengaturan/whatsapp/create', [SopController::class, 'create_whatsapp_instance'])->middleware('auth');
+Route::post('/pengaturan/whatsapp/connect', [SopController::class, 'connect_whatsapp_instance'])->middleware('auth');
 Route::post('/pengaturan/whatsapp/init', [SopController::class, 'init_whatsapp_instance'])->middleware('auth');
 Route::get('/pengaturan/whatsapp/status/{kec}', [SopController::class, 'check_whatsapp_status'])->middleware('auth');
 Route::post('/pengaturan/whatsapp/send_bulk', [SopController::class, 'send_bulk_whatsapp'])->middleware('auth');

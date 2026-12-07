@@ -214,88 +214,140 @@
 
         let pollTimer = null;
         let refreshTimer = null;
+        let currentStatus = 'not_registered';
 
-        $(document).ready(function() {
-            $.get('/pengaturan/whatsapp/status/' + LOKASI_ID, function(res) {
-                if (res.status === 'connected') {
-                    $('#HapusWa').show()
-                    $('#ScanWA').hide()
-                } else {
-                    $('#ScanWA').show().prop('disabled', false)
-                    $('#HapusWa').hide()
-                }
-            }).fail(function() {
-                $('#ScanWA').show().prop('disabled', false)
-                $('#HapusWa').hide()
-            })
-        })
+        function applyWaStatus(status) {
+            currentStatus = status;
 
-        function setScanLoading(on) {
-            $('#ScanWA').prop('disabled', on);
-            $('#ScanWA .btn-text').text(on ? 'Memuat...' : 'Scan WA Gateway');
+            const hasInstance = status !== 'not_registered';
+            const connected = status === 'connected';
+
+            $('#BuatInstance').prop('disabled', false);
+            $('#HapusWa').prop('disabled', !hasInstance);
+            $('#ScanWA').prop('disabled', connected);
         }
 
-        function initWa() {
-            setScanLoading(true);
+        function setWaBusy(on) {
+            $('#BuatInstance, #ScanWA, #HapusWa').prop('disabled', on);
+            $('#ScanWA .btn-text').text(on ? 'Memuat...' : 'Scan WhatsApp');
+
+            if (!on) {
+                applyWaStatus(currentStatus);
+            }
+        }
+
+        function refreshWaStatus() {
+            $.get('/pengaturan/whatsapp/status/' + LOKASI_ID, function(res) {
+                applyWaStatus(res.status);
+            }).fail(function() {
+                applyWaStatus('not_registered');
+            });
+        }
+
+        function stopPolling() {
+            clearInterval(pollTimer);
+            clearTimeout(refreshTimer);
+            pollTimer = null;
+            refreshTimer = null;
+        }
+
+        $(document).ready(function() {
+            refreshWaStatus();
+        });
+
+        function requestQr(url, mode) {
+            setWaBusy(true);
+
             $.ajax({
-                url: '/pengaturan/whatsapp/init',
+                url: url,
                 type: 'POST',
                 headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
                 success: function(res) {
-                    setScanLoading(false);
+                    setWaBusy(false);
+
                     if (!res.success) {
-                        Toastr('error', res.message);
+                        // Jangan lanjut polling kalau QR gagal diminta ulang.
+                        if (mode === 'connect') {
+                            stopPolling();
+                        }
+                        Toastr('error', res.message || 'Gagal memproses WhatsApp gateway.');
+                        refreshWaStatus();
                         return;
                     }
-                    if (res.base64) {
-                        $('#QrCode').attr('src', res.base64);
-                        $('#PairingCode').hide();
-                        if (res.pairingCode) {
-                            $('#PairingCode').text('Kode: ' + res.pairingCode).show();
-                        }
-                        $('#ModalScanWA').modal('show');
-                        startPolling();
-                    } else {
-                        Toastr('error', 'QR tidak tersedia. Coba lagi.');
+
+                    refreshWaStatus();
+
+                    if (!res.base64) {
+                        Toastr('error', 'QR tidak tersedia. Coba lagi beberapa saat.');
+                        return;
                     }
+
+                    $('#QrCode').attr('src', res.base64);
+                    if (res.pairingCode) {
+                        $('#PairingCode').text('Kode: ' + res.pairingCode).show();
+                    } else {
+                        $('#PairingCode').hide();
+                    }
+                    $('#ModalScanWA').modal('show');
+                    startPolling();
                 },
                 error: function(xhr) {
-                    setScanLoading(false);
-                    Toastr('error', 'Gateway error: ' + xhr.status);
+                    setWaBusy(false);
+
+                    if (mode === 'connect') {
+                        stopPolling();
+                    }
+
+                    const message = xhr.responseJSON && xhr.responseJSON.message
+                        ? xhr.responseJSON.message
+                        : 'Gateway error: ' + xhr.status;
+                    Toastr('error', message);
+                    refreshWaStatus();
                 }
             });
         }
 
         function startPolling() {
+            stopPolling();
+
             pollTimer = setInterval(function() {
                 $.get('/pengaturan/whatsapp/status/' + LOKASI_ID, function(res) {
                     if (res.status === 'connected') {
-                        clearInterval(pollTimer);
-                        clearTimeout(refreshTimer);
+                        stopPolling();
                         Toastr('success', 'WhatsApp Terhubung!');
                         $('#ModalScanWA').modal('hide');
-                        $('#HapusWa').show();
-                        $('#ScanWA').hide();
-                        location.reload();
+                        setTimeout(function() {
+                            window.location.reload();
+                        }, 600);
                     }
                 });
             }, 3000);
 
+            // QR Evolution API berumur pendek. Refresh wajib lewat endpoint connect,
+            // bukan create, supaya tidak memicu error "name already in use".
             refreshTimer = setTimeout(function() {
-                if (pollTimer) initWa();
+                if (!pollTimer) {
+                    return;
+                }
+                requestQr('/pengaturan/whatsapp/connect', 'connect');
             }, 30000);
         }
 
+        $(document).on('click', '#BuatInstance', function(e) {
+            e.preventDefault();
+            requestQr('/pengaturan/whatsapp/create', 'create');
+        });
+
         $(document).on('click', '#ScanWA', function(e) {
             e.preventDefault();
-            initWa();
+            requestQr('/pengaturan/whatsapp/connect', 'connect');
         });
 
         $(document).on('click', '#HapusWa', function(e) {
             e.preventDefault();
             Swal.fire({
-                title: 'Hapus Koneksi WA',
-                text: 'Putuskan koneksi WhatsApp ini?',
+                title: 'Hapus WhatsApp',
+                text: 'Hapus instance dan putuskan koneksi WhatsApp ini?',
                 showCancelButton: true,
                 confirmButtonText: 'Hapus',
                 cancelButtonText: 'Batal',
@@ -305,8 +357,14 @@
                     $.post('/pengaturan/whatsapp/delete_session', {
                         _token: '{{ csrf_token() }}',
                         lokasi: LOKASI_ID
-                    }, function(res) {
+                    }, function() {
+                        stopPolling();
                         window.location.reload();
+                    }).fail(function(xhr) {
+                        const message = xhr.responseJSON && xhr.responseJSON.message
+                            ? xhr.responseJSON.message
+                            : 'Gagal menghapus WhatsApp.';
+                        Toastr('error', message);
                     });
                 }
             });

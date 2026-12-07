@@ -1,5 +1,6 @@
 @php
     $pesan_wa = is_array($kec->whatsapp) ? $kec->whatsapp : (json_decode($kec->whatsapp, true) ?: []);
+    $hasWaInstance = !empty($wa?->token);
 @endphp
 
 <form action="/pengaturan/pesan_whatsapp/{{ $kec->id }}" method="post" id="FormScanWhatsapp">
@@ -17,15 +18,19 @@
         </div>
     </div>
 
-    <div class="d-flex justify-content-between align-items-center mt-3">
-        <div>
-            <button type="button" id="ScanWA" class="btn btn-sm btn-info mb-0" disabled>
-                <i class="material-icons text-sm me-1">qr_code_scanner</i>
-                <span class="btn-text">Scan WA Gateway</span>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="BuatInstance" class="btn btn-sm btn-primary mb-0">
+                <i class="material-icons text-sm me-1">add_link</i>
+                Buat Instance
             </button>
-            <button type="button" id="HapusWa" class="btn btn-sm btn-danger mb-0">
+            <button type="button" id="ScanWA" class="btn btn-sm btn-info mb-0">
+                <i class="material-icons text-sm me-1">qr_code_scanner</i>
+                <span class="btn-text">Scan WhatsApp</span>
+            </button>
+            <button type="button" id="HapusWa" class="btn btn-sm btn-danger mb-0" @disabled(!$hasWaInstance)>
                 <i class="material-icons text-sm me-1">link_off</i>
-                Putuskan Koneksi
+                Hapus WhatsApp
             </button>
         </div>
 
