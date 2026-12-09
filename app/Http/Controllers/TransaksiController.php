@@ -21,6 +21,7 @@ use App\Models\Transaksi;
 use App\Models\User;
 use App\Utils\Inventaris as UtilsInventaris;
 use App\Utils\Keuangan;
+use App\Utils\PesanWhatsapp;
 use App\Utils\Tanggal;
 use DB;
 use PDF;
@@ -1036,14 +1037,15 @@ class TransaksiController extends Controller
                     $kec = Kecamatan::where('id', Session::get('lokasi'))->first();
                     $pesan_wa = json_decode($kec->whatsapp ?? '{}', true) ?: [];
                     $pesan = $pesan_wa['angsuran'] ?? 'Terima kasih, angsuran Anda telah kami catat.';
-                    $pesan = strtr($pesan, [
-                        '{Nama Kelompok}' => $nama_kelompok,
-                        '{Nama Desa}' => $desa,
-                        '{Angsuran Pokok}' => number_format($request->pokok),
-                        '{Angsuran Jasa}' => number_format($request->jasa),
-                        '{Tanggal Angsuran}' => Tanggal::tglIndo($tgl_transaksi),
-                        '{User Login}' => auth()->user()->namadepan . ' ' . auth()->user()->namabelakang,
-                        '{Telpon}' => auth()->user()->hp,
+                    $pesan = PesanWhatsapp::angsuran($pesan, [
+                        'nama_nasabah' => $nama_kelompok,
+                        'nama_desa' => $desa,
+                        'angsuran_pokok' => number_format($request->pokok),
+                        'angsuran_jasa' => number_format($request->jasa),
+                        'tanggal_angsuran' => Tanggal::tglIndo($tgl_transaksi),
+                        'nama_lembaga' => $kec->nama_lembaga_sort ?? '',
+                        'user_login' => auth()->user()->namadepan . ' ' . auth()->user()->namabelakang,
+                        'telpon' => auth()->user()->hp,
                     ]);
                 }
             } catch (\Exception $wa) {
@@ -1277,14 +1279,15 @@ class TransaksiController extends Controller
                     $kec = Kecamatan::where('id', Session::get('lokasi'))->first();
                     $pesan_wa = json_decode($kec->whatsapp ?? '{}', true) ?: [];
                     $pesan = $pesan_wa['angsuran'] ?? 'Terima kasih, angsuran Anda telah kami catat.';
-                    $pesan = strtr($pesan, [
-                        '{Nama Kelompok}' => $nama_kelompok,
-                        '{Nama Desa}' => $desa,
-                        '{Angsuran Pokok}' => number_format($request->pokok),
-                        '{Angsuran Jasa}' => number_format($request->jasa),
-                        '{Tanggal Angsuran}' => Tanggal::tglIndo($tgl_transaksi),
-                        '{User Login}' => auth()->user()->namadepan . ' ' . auth()->user()->namabelakang,
-                        '{Telpon}' => auth()->user()->hp,
+                    $pesan = PesanWhatsapp::angsuran($pesan, [
+                        'nama_nasabah' => $nama_kelompok,
+                        'nama_desa' => $desa,
+                        'angsuran_pokok' => number_format($request->pokok),
+                        'angsuran_jasa' => number_format($request->jasa),
+                        'tanggal_angsuran' => Tanggal::tglIndo($tgl_transaksi),
+                        'nama_lembaga' => $kec->nama_lembaga_sort ?? '',
+                        'user_login' => auth()->user()->namadepan . ' ' . auth()->user()->namabelakang,
+                        'telpon' => auth()->user()->hp,
                     ]);
                 }
             } catch (\Exception $wa) {

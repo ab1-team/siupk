@@ -11,10 +11,19 @@
         <div class="col-md-6 mb-3">
             <label for="tagihan" class="form-label">Pesan Tagihan</label>
             <textarea class="form-control" name="tagihan" id="tagihan" rows="12">{!! $pesan_wa['tagihan'] ?? '' !!}</textarea>
+            <small class="text-muted d-block mt-1">
+                Placeholder: {Nama Nasabah}, {Nama Kelompok}, {Nama Desa}, {Tagihan Pokok}, {Tagihan Jasa},
+                {Angsuran Pokok}, {Angsuran Jasa}, {Tanggal Jatuh Tempo}, {Tanggal Bayar}, {Telpon},
+                {Nama Lembaga}, {User Login}
+            </small>
         </div>
         <div class="col-md-6 mb-3">
             <label for="angsuran" class="form-label">Pesan Angsuran</label>
             <textarea class="form-control" name="angsuran" id="angsuran" rows="12">{!! $pesan_wa['angsuran'] ?? '' !!}</textarea>
+            <small class="text-muted d-block mt-1">
+                Placeholder: {Nama Nasabah}, {Nama Kelompok}, {Nama Desa}, {Angsuran Pokok}, {Angsuran Jasa},
+                {Tanggal Angsuran}, {Tanggal Bayar}, {Telpon}, {Nama Lembaga}, {User Login}
+            </small>
         </div>
     </div>
 

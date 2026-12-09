@@ -1,4 +1,5 @@
 @php
+    use App\Utils\PesanWhatsapp;
     use App\Utils\Tanggal;
 @endphp
 
@@ -27,12 +28,6 @@
                             $desa = $pinj->kelompok->d->sebutan_desa->sebutan_desa;
                             $desa .= ' ' . $pinj->kelompok->d->nama_desa;
 
-                            $value = $pesan;
-                            $value = str_replace('{Nama Kelompok}', $pinj->kelompok->nama_kelompok, $value);
-                            $value = str_replace('{Nama Desa}', $desa, $value);
-                            $value = str_replace('{Angsuran Pokok}', number_format($pinj->target->wajib_pokok), $value);
-                            $value = str_replace('{Angsuran Jasa}', number_format($pinj->target->wajib_jasa), $value);
-
                             $tagihan_pokok = $pinj->target->wajib_pokok;
                             $tagihan_jasa = $pinj->target->wajib_jasa;
                             if ($pinj->saldo) {
@@ -47,6 +42,23 @@
                             if ($tagihan_jasa < 0) {
                                 $tagihan_jasa = 0;
                             }
+
+                            $jatuh_tempo = Tanggal::tglIndo($pinj->target->jatuh_tempo);
+                            $nama_nasabah = $pinj->kelompok->nama_kelompok;
+
+                            $value = PesanWhatsapp::tagihan($pesan, [
+                                'nama_nasabah' => $nama_nasabah,
+                                'nama_desa' => $desa,
+                                'angsuran_pokok' => number_format($pinj->target->wajib_pokok),
+                                'angsuran_jasa' => number_format($pinj->target->wajib_jasa),
+                                'tagihan_pokok' => number_format($tagihan_pokok),
+                                'tagihan_jasa' => number_format($tagihan_jasa),
+                                'tanggal_jatuh_tempo' => $jatuh_tempo,
+                                'tanggal_bayar' => Tanggal::tglIndo($tgl_bayar ?? ''),
+                                'telpon' => $kec->telpon_kec ?: (auth()->user()->hp ?? ''),
+                                'nama_lembaga' => $kec->nama_lembaga_sort ?? '',
+                                'user_login' => trim((auth()->user()->namadepan ?? '') . ' ' . (auth()->user()->namabelakang ?? '')),
+                            ]);
                         @endphp
                         <tr>
                             <td>

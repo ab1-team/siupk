@@ -618,7 +618,7 @@ class DashboardController extends Controller
 
         return response()->json([
             'success' => true,
-            'tagihan' => view('dashboard.partials.tagihan')->with(compact('pinjaman', 'pesan'))->render(),
+            'tagihan' => view('dashboard.partials.tagihan')->with(compact('pinjaman', 'pesan', 'kec', 'tanggal', 'tgl_bayar'))->render(),
         ]);
     }
 
