@@ -13,4 +13,7 @@ return [
     'key' => (string) env('WA_GATEWAY_API_KEY', ''),
 
     'timeout' => (int) env('WA_GATEWAY_TIMEOUT', 30),
+
+    // Jeda sebelum retry create-instance saat n8n membalas 5xx/timeout.
+    'retry_delay_ms' => (int) env('WA_GATEWAY_RETRY_DELAY_MS', 500),
 ];

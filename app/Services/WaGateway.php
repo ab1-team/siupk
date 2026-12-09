@@ -36,10 +36,27 @@ class WaGateway
 
     public function createInstance(string $instance, string $lokasi): array
     {
-        return $this->request('post', '/create-instance', [
+        $payload = [
             'instance' => $instance,
             'lokasi'   => $lokasi,
-        ]);
+        ];
+
+        $result = $this->request('post', '/create-instance', $payload);
+
+        // 502/5xx dari n8n/Cloudflare sering transien. Coba sekali lagi;
+        // kalau instance ternyata sudah terbuat, create akan mengembalikan
+        // body kosong dan controller akan fallback ke instance-state.
+        if (! $result['success'] && ($result['status'] === 0 || $result['status'] >= 500)) {
+            $delay = (int) config('wagateway.retry_delay_ms', 500);
+
+            if ($delay > 0) {
+                usleep($delay * 1000);
+            }
+
+            return $this->request('post', '/create-instance', $payload);
+        }
+
+        return $result;
     }
 
     public function instanceState(string $instance): array

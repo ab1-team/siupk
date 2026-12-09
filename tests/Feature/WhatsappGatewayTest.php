@@ -31,8 +31,9 @@ class WhatsappGatewayTest extends TestCase
         config([
             'wagateway.base'    => 'https://gateway.test/webhook',
             'wagateway.url'     => 'https://gateway.test/webhook',
-            'wagateway.key'     => 'user:pass',
-            'wagateway.timeout' => 5,
+            'wagateway.key'             => 'user:pass',
+            'wagateway.timeout'         => 5,
+            'wagateway.retry_delay_ms'  => 0,
         ]);
 
         $user = new User;
@@ -165,6 +166,36 @@ class WhatsappGatewayTest extends TestCase
         $this->assertStringStartsWith('app-', $wa->instance_name);
         $this->assertSame($wa->instance_name, $wa->token);
         $this->assertSame('pending', $wa->status);
+    }
+
+    public function test_create_instance_retry_saat_502_lalu_berhasil(): void
+    {
+        Whatsapp::where('lokasi', $this->kec->id)->delete();
+
+        Http::fake([
+            'gateway.test/webhook/create-instance' => Http::sequence()
+                ->push(['message' => 'Bad gateway'], 502)
+                ->push([
+                    'success' => true,
+                    'data' => [
+                        'instance' => [
+                            'name' => 'app-retry-'.$this->kec->id,
+                            'status' => 'connecting',
+                            'qr' => 'data:image/png;base64,RETRY',
+                        ],
+                    ],
+                ]),
+        ]);
+
+        $this->postJson('/pengaturan/whatsapp/save_device')
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'qr'      => 'data:image/png;base64,RETRY',
+            ]);
+
+        // Satu request pertama 502, satu retry berhasil.
+        Http::assertSentCount(2);
     }
 
     public function test_save_device_fallback_ke_instance_state_saat_create_502(): void
