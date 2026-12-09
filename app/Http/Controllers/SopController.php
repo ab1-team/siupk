@@ -78,15 +78,31 @@ class SopController extends Controller
         $qr = $node['qr'] ?? $result['data']['qr'] ?? null;
         $rawState = $node['status'] ?? $node['state'] ?? $result['data']['state'] ?? null;
 
-        // Kalau create-instance tidak mengembalikan QR, coba ambil dari
-        // instance-state (mis. instance sudah ada dan sedang connecting).
-        if ($result['success'] && $qr === null) {
+        // Kalau create-instance gagal atau tidak mengembalikan QR (mis. instance
+        // sudah ada / workflow sempat 502), coba ambil QR dari instance-state
+        // sebelum menyerah.
+        if (! $result['success'] || $qr === null) {
             $state = WaGateway::make()->instanceState($instance);
 
             if ($state['success']) {
                 $stateNode = $this->wa_instance_node($state['data'] ?? []);
-                $qr = $qr ?? $stateNode['qr'] ?? $state['data']['qr'] ?? null;
-                $rawState = $rawState ?? $stateNode['status'] ?? $state['data']['state'] ?? null;
+                $stateQr = $stateNode['qr'] ?? $state['data']['qr'] ?? null;
+                $stateRaw = $stateNode['status'] ?? $stateNode['state'] ?? $state['data']['state'] ?? null;
+
+                if ($stateQr !== null) {
+                    $qr = $stateQr;
+                }
+
+                if ($rawState === null) {
+                    $rawState = $stateRaw;
+                }
+
+                // instance-state berhasil mengembalikan QR / status connected:
+                // create-instance dianggap berhasil.
+                if ($stateQr !== null || $this->wa_ui_state($stateRaw) === 'connected') {
+                    $result['success'] = true;
+                    $result['message'] = null;
+                }
             }
         }
 

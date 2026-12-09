@@ -167,6 +167,57 @@ class WhatsappGatewayTest extends TestCase
         $this->assertSame('pending', $wa->status);
     }
 
+    public function test_save_device_fallback_ke_instance_state_saat_create_502(): void
+    {
+        Whatsapp::where('lokasi', $this->kec->id)->delete();
+
+        Http::fake([
+            'gateway.test/webhook/create-instance' => Http::response(
+                ['message' => 'Bad gateway'],
+                502
+            ),
+            'gateway.test/webhook/instance-state*' => Http::response([
+                'success' => true,
+                'data' => [
+                    'instance' => [
+                        'name' => 'app-fallback-'.$this->kec->id,
+                        'status' => 'connecting',
+                        'qr' => 'data:image/png;base64,FALLBACK',
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->postJson('/pengaturan/whatsapp/save_device')
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'qr'      => 'data:image/png;base64,FALLBACK',
+                'state'   => 'pending',
+            ]);
+
+        $this->assertSame('pending', Whatsapp::where('lokasi', $this->kec->id)->first()->status);
+    }
+
+    public function test_save_device_tetap_gagal_jika_create_dan_state_gagal(): void
+    {
+        Whatsapp::where('lokasi', $this->kec->id)->delete();
+
+        Http::fake([
+            'gateway.test/webhook/create-instance' => Http::response(
+                ['message' => 'Bad gateway'],
+                502
+            ),
+            'gateway.test/webhook/instance-state*' => Http::response('', 200),
+        ]);
+
+        $this->postJson('/pengaturan/whatsapp/save_device')
+            ->assertStatus(502)
+            ->assertJson(['success' => false]);
+
+        $this->assertNull(Whatsapp::where('lokasi', $this->kec->id)->first());
+    }
+
     public function test_delete_session_menghapus_instance_dan_row_lokal(): void
     {
         $instance = 'app-upk-uji-'.$this->kec->id;
