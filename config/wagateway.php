@@ -1,6 +1,16 @@
 <?php
 
+$base = rtrim((string) env('WA_GATEWAY_BASE', 'https://agent.sidbm.net/webhook'), '/');
+
 return [
-    'url' => 'https://wa-gateway.enpiistudio.com',
-    'key' => 'b105PzmqrNL2ajQas4j9QWEAWljSjrpN',
+    // Base URL n8n webhook (production path, bukan /webhook-test).
+    'base' => $base,
+
+    // Alias lama supaya kode/view yang belum sempat diubah tetap berjalan.
+    'url' => $base,
+
+    // Format: user:pass. Di-encode base64 sebagai Authorization: Basic.
+    'key' => (string) env('WA_GATEWAY_API_KEY', ''),
+
+    'timeout' => (int) env('WA_GATEWAY_TIMEOUT', 30),
 ];

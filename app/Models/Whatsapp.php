@@ -16,6 +16,7 @@ class Whatsapp extends Model
         'lokasi',
         'nama',
         'token',
+        'instance_name',
         'device_id',
         'device_key',
         'instance_token',

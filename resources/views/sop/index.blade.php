@@ -210,15 +210,12 @@
 
 @section('script')
     <script>
-        const API = '{{ $api }}'
-        const MASTER_KEY = '{{ $api_key }}'
         const LOKASI_ID = '{{ $kec->id }}'
-        const TOKEN = '{{ $token ?? '' }}'
-        const INSTANCE_TOKEN = '{{ $instance_token ?? '' }}'
+        let INSTANCE_NAME = '{{ $instance ?? '' }}'
 
         let pollTimer = null;
         let refreshTimer = null;
-        let currentStatus = 'not_registered';
+        let currentStatus = '{{ $status ?? 'not_registered' }}';
         let scanCompleted = false;
 
         function applyWaStatus(status) {
@@ -241,12 +238,31 @@
             }
         }
 
-        function refreshWaStatus() {
-            $.get('/pengaturan/whatsapp/status/' + LOKASI_ID, function(res) {
-                applyWaStatus(res.status);
+        function fetchWaState(callback) {
+            $.get('/pengaturan/whatsapp/instance_state', { instance: INSTANCE_NAME }, function(res) {
+                if (res && res.instance) {
+                    INSTANCE_NAME = res.instance
+                }
+                if (res && res.state) {
+                    applyWaStatus(res.state)
+                }
+                if (typeof callback === 'function') {
+                    callback(res)
+                }
             }).fail(function() {
-                applyWaStatus('not_registered');
-            });
+                applyWaStatus('not_registered')
+                if (typeof callback === 'function') {
+                    callback(null)
+                }
+            })
+        }
+
+        function refreshWaStatus() {
+            fetchWaState(function(res) {
+                if (res && res.state) {
+                    applyWaStatus(res.state)
+                }
+            })
         }
 
         function stopPolling() {
@@ -259,6 +275,38 @@
         $(document).ready(function() {
             refreshWaStatus();
         });
+
+        function showQr(res) {
+            $('#QrCode').attr('src', res.qr);
+            if (res.pairingCode) {
+                $('#PairingCode').text('Kode: ' + res.pairingCode).show();
+            } else {
+                $('#PairingCode').hide();
+            }
+            $('#WaConnected').addClass('d-none');
+            $('#LayoutModalScanWA').removeClass('d-none');
+            $('#ModalScanWA').modal('show');
+            startPolling();
+        }
+
+        function handleWaConnected() {
+            if (scanCompleted) {
+                return;
+            }
+            scanCompleted = true;
+            stopPolling();
+            Toastr('success', 'WhatsApp Terhubung!');
+            $('#WaConnected').removeClass('d-none');
+            $('#LayoutModalScanWA').addClass('d-none');
+
+            setTimeout(function() {
+                $('#ModalScanWA').modal('hide');
+            }, 800);
+
+            setTimeout(function() {
+                window.location.reload();
+            }, 1400);
+        }
 
         function requestQr(url, mode) {
             scanCompleted = false;
@@ -281,23 +329,22 @@
                         return;
                     }
 
+                    if (res.instance) {
+                        INSTANCE_NAME = res.instance;
+                    }
                     refreshWaStatus();
 
-                    if (!res.base64) {
+                    if (res.state === 'connected') {
+                        handleWaConnected();
+                        return;
+                    }
+
+                    if (!res.qr) {
                         Toastr('error', 'QR tidak tersedia. Coba lagi beberapa saat.');
                         return;
                     }
 
-                    $('#QrCode').attr('src', res.base64);
-                    if (res.pairingCode) {
-                        $('#PairingCode').text('Kode: ' + res.pairingCode).show();
-                    } else {
-                        $('#PairingCode').hide();
-                    }
-                    $('#WaConnected').addClass('d-none');
-                    $('#LayoutModalScanWA').removeClass('d-none');
-                    $('#ModalScanWA').modal('show');
-                    startPolling();
+                    showQr(res);
                 },
                 error: function(xhr) {
                     setWaBusy(false);
@@ -315,36 +362,60 @@
             });
         }
 
+        function requestCurrentState() {
+            scanCompleted = false;
+            setWaBusy(true);
+
+            fetchWaState(function(res) {
+                setWaBusy(false);
+
+                if (!res || !res.success) {
+                    Toastr('error', (res && res.message) || 'Gagal memuat status WhatsApp.');
+                    return;
+                }
+
+                if (res.state === 'connected') {
+                    handleWaConnected();
+                    return;
+                }
+
+                if (!res.qr) {
+                    Toastr('error', 'QR tidak tersedia. Klik Buat Instance untuk memulai ulang.');
+                    return;
+                }
+
+                showQr(res);
+            });
+        }
+
         function startPolling() {
             stopPolling();
 
             pollTimer = setInterval(function() {
-                $.get('/pengaturan/whatsapp/status/' + LOKASI_ID, function(res) {
-                    if (res.status === 'connected') {
-                        scanCompleted = true;
-                        stopPolling();
-                        Toastr('success', 'WhatsApp Terhubung!');
-                        $('#WaConnected').removeClass('d-none');
-                        $('#LayoutModalScanWA').addClass('d-none');
-
-                        setTimeout(function() {
-                            $('#ModalScanWA').modal('hide');
-                        }, 800);
-
-                        setTimeout(function() {
-                            window.location.reload();
-                        }, 1400);
+                fetchWaState(function(res) {
+                    if (res && res.state === 'connected') {
+                        handleWaConnected();
                     }
                 });
             }, 3000);
 
-            // QR Evolution API berumur pendek. Refresh wajib lewat endpoint connect,
-            // bukan create, supaya tidak memicu error "name already in use".
+            // QR berumur pendek. Ambil QR terbaru lewat instance-state tanpa
+            // menutup/membuka ulang modal.
             refreshTimer = setTimeout(function() {
                 if (!pollTimer || scanCompleted) {
                     return;
                 }
-                requestQr('/pengaturan/whatsapp/connect', 'connect');
+                fetchWaState(function(res) {
+                    if (!res || !res.success) {
+                        return;
+                    }
+                    if (res.qr) {
+                        $('#QrCode').attr('src', res.qr);
+                    }
+                    if (res.state === 'connected') {
+                        handleWaConnected();
+                    }
+                });
             }, 30000);
         }
 
@@ -358,12 +429,18 @@
 
         $(document).on('click', '#BuatInstance', function(e) {
             e.preventDefault();
-            requestQr('/pengaturan/whatsapp/create', 'create');
+            requestQr('/pengaturan/whatsapp/save_device', 'create');
         });
 
         $(document).on('click', '#ScanWA', function(e) {
             e.preventDefault();
-            requestQr('/pengaturan/whatsapp/connect', 'connect');
+
+            if (!INSTANCE_NAME) {
+                requestQr('/pengaturan/whatsapp/save_device', 'create');
+                return;
+            }
+
+            requestCurrentState();
         });
 
         $(document).on('click', '#HapusWa', function(e) {

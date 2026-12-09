@@ -793,27 +793,30 @@
 
             if (messages.length == 0) return
 
-            var INSTANCE_NAME = (window.WAGATEWAY && window.WAGATEWAY.name) || ''
-            var INSTANCE_TOKEN = (window.WAGATEWAY && window.WAGATEWAY.token) || ''
-            var KECAMATAN_ID = window.APP_LOKASI || ''
-
             $.ajax({
                 type: 'POST',
-                url: '{{ url("/pengaturan/whatsapp/send_bulk") }}',
+                url: '{{ url("/wa/send-bulk") }}',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
                 },
                 data: JSON.stringify({
-                    kecamatan_id: KECAMATAN_ID,
                     messages: messages.map(function(m) {
-                        return { to: m.number, message: m.message }
+                        return { number: m.number, text: m.message }
                     })
                 }),
                 success: function(result) {
                     if (result.success) {
-                        Swal.fire('Berhasil', 'Pesan Berhasil Masuk Antrean', 'success')
+                        Swal.fire('Berhasil', result.count + ' pesan berhasil dikirim', 'success')
+                    } else {
+                        Swal.fire('Gagal', result.message || 'Pesan gagal dikirim', 'error')
                     }
+                },
+                error: function(xhr) {
+                    var message = xhr.responseJSON && xhr.responseJSON.message
+                        ? xhr.responseJSON.message
+                        : 'Pesan gagal dikirim'
+                    Swal.fire('Gagal', message, 'error')
                 }
             })
         })
@@ -823,17 +826,20 @@
         <script>
             function msgInvoice(number, msg, repeat) {
                 repeat = repeat || 0
-                var INSTANCE_NAME = (window.WAGATEWAY && window.WAGATEWAY.name) || ''
-                var INSTANCE_TOKEN = (window.WAGATEWAY && window.WAGATEWAY.token) || ''
                 $.ajax({
                     type: 'POST',
-                    url: '{{ $api }}/message/sendText/' + INSTANCE_NAME,
+                    url: '{{ url("/wa/send") }}',
                     timeout: 0,
-                    headers: { "Content-Type": "application/json", "apikey": INSTANCE_TOKEN },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                    },
                     data: JSON.stringify({ number: number, text: msg }),
                     success: function(result) {
-                        if (!result) {
-                            setTimeout(function() { msgInvoice(number, msg, repeat + 1) }, 1000)
+                        if (!result || !result.success) {
+                            if (repeat < 1) {
+                                setTimeout(function() { msgInvoice(number, msg, repeat + 1) }, 1000)
+                            }
                         }
                     },
                     error: function() {

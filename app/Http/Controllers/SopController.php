@@ -2,23 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\SendWhatsappBulk;
 use App\Models\AdminInvoice;
 use App\Models\AkunLevel1;
 use App\Models\Kecamatan;
 use App\Models\TandaTanganLaporan;
 use App\Models\User;
 use App\Models\Whatsapp;
+use App\Services\WaGateway;
 use App\Utils\Pinjaman;
 use App\Utils\Tanggal;
 use DOMDocument;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Session;
 use Yajra\DataTables\DataTables;
 
@@ -26,17 +24,14 @@ class SopController extends Controller
 {
     public function index()
     {
-        $api = rtrim(config('wagateway.url'), '/');
-        $api_key = config('wagateway.key');
-
         $kec = Kecamatan::where('id', Session::get('lokasi'))->with('ttd', 'wa_session')->first();
-        $wa = $kec->wa_session;
-        $token = $wa->token ?? $kec->token;
-        $instance_token = $wa->instance_token ?? null;
+        $wa = $kec?->wa_session;
+        $instance = $wa?->instance_name ?: $wa?->token ?: '';
+        $status = $wa ? ($wa->status ?: 'disconnected') : 'not_registered';
 
         $title = 'Personalisasi SOP';
 
-        return view('sop.index')->with(compact('title', 'kec', 'api', 'token', 'api_key', 'wa', 'instance_token'));
+        return view('sop.index')->with(compact('title', 'kec', 'wa', 'instance', 'status'));
     }
 
     public function delete_whatsapp_session(Request $request)
@@ -52,15 +47,12 @@ class SopController extends Controller
         }
 
         $wa = Whatsapp::where('lokasi', $lokasi)->first();
-        if ($wa && $wa->token) {
-            $api = config('wagateway.url');
-            $api_key = config('wagateway.key');
-            try {
-                Http::withHeaders(['apikey' => $api_key])->post("{$api}/instance/logout/{$wa->token}");
-                Http::withHeaders(['apikey' => $api_key])->delete("{$api}/instance/delete/{$wa->token}");
-            } catch (\Exception $e) {
-                Log::warning('WA gateway logout failed: ' . $e->getMessage());
-            }
+        $instance = trim((string) ($wa?->instance_name ?: $wa?->token ?: ''));
+
+        if ($instance !== '') {
+            // Gagal di gateway tidak menghalangi penghapusan row lokal sesuai
+            // kontrak di WA-GATEWAY-API.md.
+            WaGateway::make()->deleteInstance($instance);
         }
 
         $deleted = Whatsapp::where('lokasi', $lokasi)->delete();
@@ -71,185 +63,119 @@ class SopController extends Controller
         ]);
     }
 
-    public function create_whatsapp_instance(Request $request)
+    /**
+     * Buat / aktifkan instance WhatsApp lewat n8n.
+     * POST /pengaturan/whatsapp/save_device
+     */
+    public function save_whatsapp_session(Request $request)
     {
         $kec = Kecamatan::findOrFail(Session::get('lokasi'));
-        $token = $this->wa_instance_name($kec);
+        $instance = $this->wa_instance_name($kec);
 
-        $api = config('wagateway.url');
-        $api_key = config('wagateway.key');
+        $result = WaGateway::make()->createInstance($instance, 'lkd-'.$kec->id);
 
-        $existing = Whatsapp::where('lokasi', $kec->id)->first();
+        $node = $this->wa_instance_node($result['data'] ?? []);
+        $qr = $node['qr'] ?? $result['data']['qr'] ?? null;
+        $rawState = $node['status'] ?? $node['state'] ?? $result['data']['state'] ?? null;
 
-        try {
-            $response = Http::timeout(30)->withHeaders(['apikey' => $api_key])
-                ->post("{$api}/instance/create", [
-                    'instanceName' => $token,
-                    'qrcode'       => true,
-                    'integration'  => 'WHATSAPP-BAILEYS',
-                ]);
+        // Kalau create-instance tidak mengembalikan QR, coba ambil dari
+        // instance-state (mis. instance sudah ada dan sedang connecting).
+        if ($result['success'] && $qr === null) {
+            $state = WaGateway::make()->instanceState($instance);
 
-            // Instance sudah ada di gateway (mis. record lokal kehilangan token).
-            // Jangan tampilkan error, langsung minta QR dari instance yang ada.
-            if (!$response->successful() && $this->wa_instance_conflict($response)) {
-                $response = Http::timeout(30)->withHeaders(['apikey' => $api_key])
-                    ->get("{$api}/instance/connect/{$token}");
+            if ($state['success']) {
+                $stateNode = $this->wa_instance_node($state['data'] ?? []);
+                $qr = $qr ?? $stateNode['qr'] ?? $state['data']['qr'] ?? null;
+                $rawState = $rawState ?? $stateNode['status'] ?? $state['data']['state'] ?? null;
             }
-        } catch (ConnectionException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Gateway tidak merespons. Coba lagi beberapa saat.',
-            ], 503);
         }
 
-        if (!$response->successful()) {
+        if (! $result['success']) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gateway error: ' . $this->wa_error_message($response),
+                'message' => $result['message'] ?? 'Gagal membuat instance WhatsApp.',
+            ], $result['status'] === 0 ? 503 : 502);
+        }
+
+        $uiState = $this->wa_ui_state($rawState);
+
+        // Instance sudah terhubung: tidak perlu QR.
+        if ($uiState === 'connected') {
+            $this->persist_wa_instance($kec, $instance, $rawState);
+
+            return response()->json([
+                'success'     => true,
+                'instance'    => $node['name'] ?? $instance,
+                'qr'          => null,
+                'pairingCode' => null,
+                'state'       => 'connected',
             ]);
         }
 
-        $payload = $this->wa_qr_payload($response, $existing?->instance_token);
-        if (!$payload['instance_token']) {
-            $payload['instance_token'] = $this->fetch_wa_instance_token($api, $api_key, $token);
-        }
-        $this->save_wa_instance($kec, $token, $payload['instance_token']);
-        $this->register_wa_webhook($api, $api_key, $token);
-
-        return $this->wa_qr_response($payload);
-    }
-
-    public function connect_whatsapp_instance(Request $request)
-    {
-        $kec = Kecamatan::findOrFail(Session::get('lokasi'));
-
-        $api = config('wagateway.url');
-        $api_key = config('wagateway.key');
-
-        $existing = Whatsapp::where('lokasi', $kec->id)->first();
-        $token = $existing?->token ?: $this->wa_instance_name($kec);
-
-        try {
-            $response = Http::timeout(30)->withHeaders(['apikey' => $api_key])
-                ->get("{$api}/instance/connect/{$token}");
-        } catch (ConnectionException $e) {
+        if ($qr === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gateway tidak merespons. Coba lagi beberapa saat.',
-            ], 503);
-        }
-
-        if (!$response->successful()) {
-            $message = $response->status() === 404
-                ? 'Instance tidak ditemukan di gateway. Klik "Buat Instance" untuk membuat ulang.'
-                : 'Gateway error: ' . $this->wa_error_message($response);
-
-            return response()->json([
-                'success' => false,
-                'message' => $message,
+                'message' => 'QR tidak tersedia dari gateway. Coba lagi beberapa saat.',
             ]);
         }
 
-        $payload = $this->wa_qr_payload($response, $existing?->instance_token);
-        if (!$payload['instance_token']) {
-            $payload['instance_token'] = $this->fetch_wa_instance_token($api, $api_key, $token);
-        }
-        $this->save_wa_instance($kec, $token, $payload['instance_token']);
-        $this->register_wa_webhook($api, $api_key, $token);
+        $this->persist_wa_instance($kec, $instance, $rawState);
 
-        return $this->wa_qr_response($payload);
+        return response()->json([
+            'success'     => true,
+            'instance'    => $node['name'] ?? $instance,
+            'qr'          => $qr,
+            'pairingCode' => null,
+            'state'       => $uiState ?? 'pending',
+        ]);
     }
 
     /**
-     * Kompatibilitas route lama /pengaturan/whatsapp/init.
+     * Kompatibilitas route lama: buat instance.
      */
-    public function init_whatsapp_instance(Request $request)
+    public function create_whatsapp_instance(Request $request)
     {
-        return $this->create_whatsapp_instance($request);
+        return $this->save_whatsapp_session($request);
     }
 
-    private function wa_instance_name(Kecamatan $kec): string
+    /**
+     * Kompatibilitas route lama: tampilkan ulang QR instance yang sudah ada.
+     */
+    public function connect_whatsapp_instance(Request $request)
     {
-        return 'SIUPK-' . str_replace('.', '', $kec->kd_kec) . '-' . str_pad($kec->id, 4, '0', STR_PAD_LEFT);
-    }
+        $kec = Kecamatan::findOrFail(Session::get('lokasi'));
+        $wa = Whatsapp::where('lokasi', $kec->id)->first();
+        $instance = trim((string) ($wa?->instance_name ?: $wa?->token ?: ''));
 
-    private function wa_instance_conflict($response): bool
-    {
-        if ($response->status() < 400 || $response->status() >= 500) {
-            return false;
+        if ($instance === '') {
+            return $this->save_whatsapp_session($request);
         }
 
-        $body = strtolower($response->body());
+        $result = WaGateway::make()->instanceState($instance);
 
-        return str_contains($body, 'already')
-            || str_contains($body, 'in use')
-            || str_contains($body, 'exists');
-    }
-
-    private function wa_error_message($response): string
-    {
-        $data = $response->json();
-        $message = $data['response']['message'] ?? $data['message'] ?? null;
-
-        if (is_array($message)) {
-            $message = implode(' ', array_filter($message, 'is_string'));
+        if (! $result['success']) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'] ?? 'Gateway tidak merespons.',
+            ], $result['status'] === 0 ? 503 : 502);
         }
 
-        return is_string($message) && $message !== ''
-            ? $message
-            : 'Terjadi kesalahan pada gateway (' . $response->status() . ').';
-    }
+        $node = $this->wa_instance_node($result['data'] ?? []);
+        $qr = $node['qr'] ?? $result['data']['qr'] ?? null;
+        $rawState = $node['status'] ?? $node['state'] ?? $result['data']['state'] ?? null;
+        $uiState = $this->wa_ui_state($rawState);
 
-    private function wa_qr_payload($response, ?string $fallbackToken = null): array
-    {
-        $data = $response->json() ?? [];
-        $hash = $data['hash'] ?? null;
-
-        if (is_array($hash)) {
-            $hash = $hash['apikey'] ?? null;
+        if ($uiState === 'connected') {
+            return response()->json([
+                'success'     => true,
+                'instance'    => $node['name'] ?? $instance,
+                'qr'          => null,
+                'pairingCode' => null,
+                'state'       => 'connected',
+            ]);
         }
 
-        return [
-            'instance_token' => is_string($hash) && $hash !== '' ? $hash : $fallbackToken,
-            'base64'        => $data['qrcode']['base64'] ?? $data['base64'] ?? null,
-            'pairingCode'   => $data['qrcode']['pairingCode'] ?? $data['pairingCode'] ?? null,
-        ];
-    }
-
-    private function fetch_wa_instance_token(string $api, string $apiKey, string $token): ?string
-    {
-        try {
-            $response = Http::timeout(10)->withHeaders(['apikey' => $apiKey])
-                ->get("{$api}/instance/fetchInstances", ['instanceName' => $token]);
-        } catch (ConnectionException $e) {
-            return null;
-        }
-
-        if (!$response->successful()) {
-            return null;
-        }
-
-        $data = $response->json();
-        if (!is_array($data)) {
-            return null;
-        }
-
-        $item = $data[0] ?? $data;
-        $instance = is_array($item) && isset($item['instance']) && is_array($item['instance'])
-            ? $item['instance']
-            : $item;
-        $hash = $instance['apikey'] ?? $instance['token'] ?? null;
-
-        if (is_array($hash)) {
-            $hash = $hash['apikey'] ?? null;
-        }
-
-        return is_string($hash) && $hash !== '' ? $hash : null;
-    }
-
-    private function wa_qr_response(array $payload)
-    {
-        if (!$payload['base64'] && !$payload['pairingCode']) {
+        if ($qr === null) {
             return response()->json([
                 'success' => false,
                 'message' => 'QR tidak tersedia dari gateway. Coba lagi beberapa saat.',
@@ -258,78 +184,126 @@ class SopController extends Controller
 
         return response()->json([
             'success'     => true,
-            'base64'      => $payload['base64'],
-            'pairingCode' => $payload['pairingCode'],
+            'instance'    => $node['name'] ?? $instance,
+            'qr'          => $qr,
+            'pairingCode' => null,
+            'state'       => $uiState ?? 'pending',
         ]);
     }
 
-    private function save_wa_instance(Kecamatan $kec, string $token, ?string $instanceToken = null): Whatsapp
+    /**
+     * Kompatibilitas route lama /pengaturan/whatsapp/init.
+     */
+    public function init_whatsapp_instance(Request $request)
     {
-        $data = [
-            'nama'   => $kec->nama_lembaga_sort ?? 'UPK',
-            'token'  => $token,
-            'status' => 'connecting',
-        ];
-
-        if ($instanceToken !== null && $instanceToken !== '') {
-            $data['instance_token'] = $instanceToken;
-        }
-
-        return Whatsapp::updateOrCreate(['lokasi' => $kec->id], $data);
+        return $this->save_whatsapp_session($request);
     }
 
-    private function register_wa_webhook(string $api, string $apiKey, string $token): void
+    /**
+     * Nama instance sesuai WA-GATEWAY-API.md:
+     * app-{slug(nama_lembaga_sort)}-{kec->id}
+     */
+    private function wa_instance_name(Kecamatan $kec): string
     {
-        try {
-            Http::timeout(10)->withHeaders(['apikey' => $apiKey])
-                ->post("{$api}/webhook/set/{$token}", [
-                    'webhook' => [
-                        'enabled'         => true,
-                        'url'             => url('/webhook/whatsapp'),
-                        'webhookByEvents' => false,
-                        'webhookBase64'   => false,
-                        'events'          => ['CONNECTION_UPDATE', 'MESSAGES_UPSERT', 'SEND_MESSAGE'],
-                    ],
-                ]);
-        } catch (\Exception $e) {
-            Log::warning('WA webhook set failed (non-critical): ' . $e->getMessage());
+        $nama = $kec->nama_lembaga_sort ?: $kec->nama_kec ?: 'upk';
+        $slug = Str::slug($nama);
+
+        if ($slug === '') {
+            $slug = 'upk';
         }
+
+        return 'app-'.$slug.'-'.$kec->id;
     }
 
+    private function persist_wa_instance(Kecamatan $kec, string $instance, ?string $rawState): Whatsapp
+    {
+        return Whatsapp::updateOrCreate(
+            ['lokasi' => $kec->id],
+            [
+                'nama'          => $kec->nama_lembaga_sort ?? $kec->nama_kec ?? 'UPK',
+                'instance_name' => $instance,
+                // Mirror ke token untuk kompatibilitas kode/lama.
+                'token'         => $instance,
+                'status'        => $this->wa_db_status($rawState),
+            ]
+        );
+    }
+
+    private function wa_instance_node(array $data): array
+    {
+        $node = $data['instance'] ?? null;
+
+        if (! is_array($node)) {
+            $nested = $data['data'] ?? null;
+
+            if (is_array($nested)) {
+                $node = $nested['instance'] ?? $nested;
+            }
+        }
+
+        return is_array($node) ? $node : [];
+    }
+
+    /**
+     * Status internal aplikasi: connected / pending / disconnected.
+     */
+    private function wa_ui_state(?string $status): ?string
+    {
+        return match ($status) {
+            'open', 'connected'               => 'connected',
+            'connecting', 'pending'           => 'pending',
+            'close', 'closed', 'disconnected' => 'disconnected',
+            default                           => null,
+        };
+    }
+
+    private function wa_db_status(?string $status): string
+    {
+        return $this->wa_ui_state($status) ?? 'pending';
+    }
+
+    /**
+     * Kompatibilitas route lama /pengaturan/whatsapp/status/{kec}.
+     * Mengembalikan status sekaligus state agar pemanggil lama & baru tetap jalan.
+     */
     public function check_whatsapp_status(Request $request, $kec_id)
     {
         $wa = Whatsapp::where('lokasi', $kec_id)->first();
-        if (!$wa || !$wa->token) {
-            return response()->json(['status' => 'not_registered']);
-        }
+        $instance = trim((string) ($wa?->instance_name ?: $wa?->token ?: ''));
 
-        $api = config('wagateway.url');
-        $api_key = config('wagateway.key');
-
-        try {
-            $response = Http::timeout(10)->withHeaders(['apikey' => $api_key])
-                ->get("{$api}/instance/connectionState/{$wa->token}");
-        } catch (ConnectionException $e) {
-            // Gateway tidak bisa dihubungi: pakai status terakhir yang tersimpan.
+        if ($wa === null || $instance === '') {
             return response()->json([
-                'status' => $wa->status === 'connected' ? 'connected' : 'disconnected',
+                'status' => 'not_registered',
+                'state'  => 'not_registered',
+                'qr'     => null,
             ]);
         }
 
-        if (!$response->successful()) {
+        $result = WaGateway::make()->instanceState($instance);
+
+        if (! $result['success']) {
+            $status = $this->wa_ui_state($wa->status) ?? 'disconnected';
+
             return response()->json([
-                'status' => $wa->status === 'connected' ? 'connected' : 'disconnected',
+                'status' => $status,
+                'state'  => $status,
+                'qr'     => null,
             ]);
         }
 
-        $state = $response->json('instance.state') ?? 'close';
-        $status = $state === 'open' ? 'connected' : 'disconnected';
+        $node = $this->wa_instance_node($result['data'] ?? []);
+        $rawState = $node['status'] ?? $node['state'] ?? $result['data']['state'] ?? null;
+        $state = $this->wa_ui_state($rawState) ?? ($this->wa_ui_state($wa->status) ?? 'disconnected');
 
-        if ($wa->status !== $status) {
-            $wa->update(['status' => $status]);
+        if ($wa->status !== $state) {
+            $wa->update(['status' => $state]);
         }
 
-        return response()->json(['status' => $status]);
+        return response()->json([
+            'status' => $state,
+            'state'  => $state,
+            'qr'     => $node['qr'] ?? $result['data']['qr'] ?? null,
+        ]);
     }
 
     public function webhook_evolution(Request $request)
@@ -338,40 +312,73 @@ class SopController extends Controller
         $instance = $request->input('instance');
         $data = $request->input('data', []);
 
-        $wa = $instance ? Whatsapp::where('token', $instance)->first() : null;
-        if (!$wa) {
+        $wa = $instance
+            ? Whatsapp::where('instance_name', $instance)->orWhere('token', $instance)->first()
+            : null;
+
+        if (! $wa) {
             return response()->json(['ok' => true]);
         }
 
         if ($event === 'connection.update') {
-            $state = $data['state'] ?? null;
-            if ($state === 'open') {
-                $wa->update(['status' => 'connected']);
-            } elseif (in_array($state, ['close', 'connecting'])) {
-                $wa->update(['status' => 'disconnected']);
+            $state = $this->wa_ui_state($data['state'] ?? null);
+
+            if ($state !== null && $wa->status !== $state) {
+                $wa->update(['status' => $state]);
             }
         }
 
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * Kompatibilitas route lama /pengaturan/whatsapp/send_bulk.
+     */
     public function send_bulk_whatsapp(Request $request)
     {
         $data = $request->validate([
             'kecamatan_id' => 'required|integer',
             'messages'     => 'required|array|min:1',
-            'messages.*.to'      => 'required|string',
-            'messages.*.message' => 'required|string',
         ]);
 
-        $wa = Whatsapp::where('lokasi', $data['kecamatan_id'])->first();
-        if (! $wa || ! $wa->instance_token) {
-            return response()->json(['success' => false, 'message' => 'WA belum terhubung']);
+        $messages = [];
+        foreach ($data['messages'] as $item) {
+            $number = $item['number'] ?? $item['to'] ?? null;
+            $text = $item['text'] ?? $item['message'] ?? null;
+
+            if (! is_string($number) || trim($number) === '' || ! is_string($text) || $text === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Setiap pesan harus memiliki number dan text.',
+                ], 422);
+            }
+
+            $messages[] = ['number' => $number, 'text' => $text];
         }
 
-        SendWhatsappBulk::dispatch($wa->token, $wa->instance_token, $data['messages']);
+        $wa = Whatsapp::where('lokasi', $data['kecamatan_id'])->first();
+        $instance = trim((string) ($wa?->instance_name ?: $wa?->token ?: ''));
 
-        return response()->json(['success' => true, 'message' => 'Pesan masuk antrian']);
+        if ($instance === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'WhatsApp belum terhubung.',
+            ], 422);
+        }
+
+        $result = WaGateway::make()->sendMessages($instance, $messages);
+
+        if (! $result['success']) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'] ?? 'Gagal mengirim pesan WhatsApp.',
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => true,
+            'count'   => count($messages),
+        ]);
     }
 
     public function coa()

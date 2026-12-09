@@ -289,17 +289,8 @@
     @yield('script')
 
     @if (session()->has('lokasi'))
-        @php
-            $waSessionForLayout = \App\Models\Whatsapp::where('lokasi', session('lokasi'))->first();
-        @endphp
         <script>
             window.APP_LOKASI = @json((int) session('lokasi'));
-            window.WAGATEWAY = {
-                url:    @json(rtrim((string) config('wagateway.url'), '/')),
-                name:   @json($waSessionForLayout->token ?? ''),
-                token:  @json($waSessionForLayout->instance_token ?? ''),
-                status: @json($waSessionForLayout->status ?? ''),
-            };
         </script>
     @endif
     <script>

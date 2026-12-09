@@ -29,6 +29,7 @@ use App\Http\Controllers\SimpananController;
 use App\Http\Controllers\SopController;
 use App\Http\Controllers\TransaksiController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WhatsappController;
 use App\Http\Controllers\Auth\SsoController;
 use App\Models\Kecamatan;
 use App\Models\PinjamanKelompok;
@@ -165,7 +166,15 @@ Route::put('/pengaturan/spk/{kec}', [SopController::class, 'spk'])->middleware('
 Route::put('/pengaturan/logo/{kec}', [SopController::class, 'logo'])->middleware('auth');
 Route::put('/pengaturan/calk/{kec}', [SopController::class, 'calk'])->middleware('auth');
 
+// WA Gateway (n8n) — kontrak utama sesuai WA-GATEWAY-API.md
+Route::post('/pengaturan/whatsapp/save_device', [SopController::class, 'save_whatsapp_session'])->middleware('auth');
+Route::get('/pengaturan/whatsapp/instance_state', [WhatsappController::class, 'instanceState'])->middleware('auth');
 Route::post('/pengaturan/whatsapp/delete_session', [SopController::class, 'delete_whatsapp_session'])->middleware('auth');
+Route::post('/wa/send', [WhatsappController::class, 'sendMessage'])->middleware('auth');
+Route::post('/wa/send-bulk', [WhatsappController::class, 'sendMessages'])->middleware('auth');
+Route::get('/wa/history', [WhatsappController::class, 'historyMessage'])->middleware('auth');
+
+// Alias lama supaya pemanggil yang belum diperbarui tetap berjalan.
 Route::post('/pengaturan/whatsapp/create', [SopController::class, 'create_whatsapp_instance'])->middleware('auth');
 Route::post('/pengaturan/whatsapp/connect', [SopController::class, 'connect_whatsapp_instance'])->middleware('auth');
 Route::post('/pengaturan/whatsapp/init', [SopController::class, 'init_whatsapp_instance'])->middleware('auth');

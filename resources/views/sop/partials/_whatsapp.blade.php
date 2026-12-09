@@ -1,6 +1,6 @@
 @php
     $pesan_wa = is_array($kec->whatsapp) ? $kec->whatsapp : (json_decode($kec->whatsapp, true) ?: []);
-    $hasWaInstance = !empty($wa?->token);
+    $hasWaInstance = !empty($wa?->instance_name) || !empty($wa?->token);
 @endphp
 
 <form action="/pengaturan/pesan_whatsapp/{{ $kec->id }}" method="post" id="FormScanWhatsapp">

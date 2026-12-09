@@ -3,119 +3,181 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 
+/**
+ * Client untuk WA Gateway berbasis n8n (lihat WA-GATEWAY-API.md).
+ *
+ * Semua credential disimpan di server (env) dan dikirim memakai Basic Auth.
+ * User-Agent Chrome diperlukan untuk melewati Cloudflare WAF di depan n8n.
+ */
 class WaGateway
 {
-    private const TIMEOUT = 30;
+    private const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
     public function __construct(
         private string $baseUrl,
         private string $apiKey,
+        private int $timeout = 30,
     ) {
     }
 
     public static function make(): self
     {
         return new self(
-            (string) config('wagateway.url'),
+            rtrim((string) config('wagateway.base', config('wagateway.url')), '/'),
             (string) config('wagateway.key'),
+            (int) config('wagateway.timeout', 30),
         );
     }
 
-    public function createInstance(string $name): ?array
+    public function createInstance(string $instance, string $lokasi): array
     {
-        return $this->request('post', '/instance/create', [
-            'instanceName' => $name,
-            'qrcode'       => true,
-            'integration'  => 'WHATSAPP-BAILEYS',
+        return $this->request('post', '/create-instance', [
+            'instance' => $instance,
+            'lokasi'   => $lokasi,
         ]);
     }
 
-    public function connectInstance(string $name): ?array
+    public function instanceState(string $instance): array
     {
-        return $this->request('get', "/instance/connect/{$name}");
-    }
-
-    public function connectionState(string $name): ?array
-    {
-        return $this->request('get', "/instance/connectionState/{$name}");
-    }
-
-    public function setWebhook(string $name, string $url): ?array
-    {
-        return $this->request('post', "/webhook/set/{$name}", [
-            'webhook' => [
-                'enabled'         => true,
-                'url'             => $url,
-                'webhookByEvents' => false,
-                'webhookBase64'   => false,
-                'events'          => ['CONNECTION_UPDATE', 'MESSAGES_UPSERT', 'SEND_MESSAGE'],
-            ],
+        return $this->request('get', '/instance-state', [
+            'instance' => $instance,
         ]);
     }
 
-    public function logoutInstance(string $name): ?array
+    public function deleteInstance(string $instance): array
     {
-        return $this->request('post', "/instance/logout/{$name}");
+        return $this->request('delete', '/delete-instance', [
+            'instance' => $instance,
+        ]);
     }
 
-    public function deleteInstance(string $name): ?array
+    public function sendMessage(string $instance, string $number, string $text, int $delay): array
     {
-        return $this->request('delete', "/instance/delete/{$name}");
+        return $this->request('post', '/send-message', [
+            'instance' => $instance,
+            'number'   => $number,
+            'text'     => $text,
+            'delay'    => $delay,
+        ]);
     }
 
-    public function sendText(string $instanceName, string $instanceToken, string $number, string $text): ?array
+    public function sendMessages(string $instance, array $messages): array
     {
-        return $this->request('post', "/message/sendText/{$instanceName}", [
-            'number' => $number,
-            'text'   => $text,
-        ], $instanceToken);
+        return $this->request('post', '/send-messages', [
+            'instance' => $instance,
+            'messages' => array_values($messages),
+        ]);
     }
 
-    public function socketUrl(): string
+    public function historyMessage(string $instance): array
     {
-        return $this->baseUrl;
+        return $this->request('get', '/history-message', [
+            'instance' => $instance,
+        ]);
     }
 
-    public function apiKey(): string
+    /**
+     * Hasil selalu berupa array dengan kunci:
+     * - success: bool
+     * - status:  int HTTP status (0 jika koneksi gagal)
+     * - message: ?string
+     * - data:    array body JSON (kosong jika body kosong / bukan JSON)
+     */
+    private function request(string $method, string $path, array $payload = []): array
     {
-        return $this->apiKey;
-    }
-
-    private function request(string $method, string $path, ?array $body = null, ?string $instanceToken = null): ?array
-    {
-        $headers = ['apikey' => $instanceToken ?? $this->apiKey];
+        $url = $this->baseUrl.$path;
 
         try {
-            $req = Http::withHeaders($headers)
-                ->acceptJson()
-                ->timeout(self::TIMEOUT);
+            $client = Http::withHeaders([
+                'Authorization' => 'Basic '.base64_encode($this->apiKey),
+                'Content-Type'  => 'application/json',
+                'Accept'        => 'application/json',
+                'User-Agent'    => self::USER_AGENT,
+            ])->timeout($this->timeout);
 
-            $res = match ($method) {
-                'get'    => $req->get($this->url($path)),
-                'post'   => $req->post($this->url($path), $body ?? []),
-                'delete' => $req->delete($this->url($path)),
-                default  => null,
+            $response = match (strtolower($method)) {
+                'get'    => $client->get($url, $payload),
+                'post'   => $client->post($url, $payload),
+                // DELETE di WA-GATEWAY-API.md memakai query string
+                // (?instance=...), bukan body JSON.
+                'delete' => $client->delete($payload === [] ? $url : $url.'?'.http_build_query($payload)),
+                default  => throw new InvalidArgumentException("Metode HTTP tidak didukung: {$method}"),
             };
         } catch (ConnectionException $e) {
             Log::warning("WA gateway connection failed: {$method} {$path} - ".$e->getMessage());
 
-            return null;
+            return [
+                'success' => false,
+                'status'  => 0,
+                'message' => 'Gateway tidak merespons. Coba lagi beberapa saat.',
+                'data'    => [],
+            ];
         }
 
-        if ($res === null || ! $res->successful()) {
-            Log::warning("WA gateway non-success: {$method} {$path} status=".($res?->status() ?? 'n/a').' body='.($res?->body() ?? ''));
-
-            return null;
-        }
-
-        return $res->json();
+        return $this->normalize($response, $method, $path);
     }
 
-    private function url(string $path): string
+    private function normalize(Response $response, string $method, string $path): array
     {
-        return rtrim($this->baseUrl, '/').$path;
+        $body = trim($response->body());
+        $data = [];
+
+        if ($body !== '') {
+            $decoded = json_decode($body, true);
+            $data = is_array($decoded) ? $decoded : [];
+        }
+
+        if (! $response->successful()) {
+            $message = $data['message'] ?? $data['error'] ?? null;
+
+            if (is_array($message)) {
+                $message = implode(' ', array_filter($message, 'is_string'));
+            }
+
+            if (! is_string($message) || $message === '') {
+                $message = $body !== ''
+                    ? mb_substr($body, 0, 200)
+                    : 'Gateway error ('.$response->status().').';
+            }
+
+            Log::warning("WA gateway non-success: {$method} {$path} status={$response->status()} body={$body}");
+
+            return [
+                'success' => false,
+                'status'  => $response->status(),
+                'message' => $message,
+                'data'    => $data,
+            ];
+        }
+
+        // Body kosong (mis. instance belum dikenal / workflow belum punya
+        // Respond to Webhook node). Dianggap sukses tanpa data.
+        if ($data === []) {
+            return [
+                'success' => true,
+                'status'  => $response->status(),
+                'message' => null,
+                'data'    => [],
+            ];
+        }
+
+        $success = array_key_exists('success', $data) ? (bool) $data['success'] : true;
+        $message = $data['message'] ?? null;
+
+        if (is_array($message)) {
+            $message = implode(' ', array_filter($message, 'is_string'));
+        }
+
+        return [
+            'success' => $success,
+            'status'  => $response->status(),
+            'message' => is_string($message) ? $message : null,
+            'data'    => $data,
+        ];
     }
 }

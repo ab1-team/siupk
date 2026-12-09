@@ -495,14 +495,14 @@
         })
 
         function sendMsg(number, nama, msg, repeat = 0) {
-            const DEVICE_ID = '{{ $wa_device_id ?? "" }}'
-            const DEVICE_KEY = '{{ $wa_device_key ?? "" }}'
-
             $.ajax({
                 type: 'POST',
-                url: '{{ $api }}/api/send/text',
-                headers: { 'x-api-key': DEVICE_KEY },
-                data: { device_id: DEVICE_ID, to: number, message: msg },
+                url: '{{ url("/wa/send") }}',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                },
+                data: JSON.stringify({ number: number, text: msg }),
                 success: function(result) {
                     if (result.success) {
                         MultiToast('success', 'Pesan untuk Nasabah ' + nama + ' berhasil dikirim')

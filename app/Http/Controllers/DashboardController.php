@@ -102,10 +102,6 @@ class DashboardController extends Controller
         $data['saldo'] = $this->_saldo($tgl);
         $data['jumlah_saldo'] = Saldo::where('kode_akun', 'NOT LIKE', $kec->kd_kec . '%')->count();
 
-        $wa = $kec->wa_session;
-        $data['api'] = rtrim((string) config('wagateway.url'), '/');
-        $data['wa_instance_name'] = $wa->token ?? null;
-        $data['wa_instance_token'] = $wa->instance_token ?? null;
         $data['title'] = "Dashboard";
         $data['nama_upk'] = $kec->nama_kec;
         return view('dashboard.index')->with($data);
