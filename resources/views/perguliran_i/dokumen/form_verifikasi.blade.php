@@ -46,7 +46,9 @@
         <tr>
             <td width="4%" align="right">5.</td>
             <td height="0">Alamat</td>
-            <td height="0" colspan="4"><span>: {{ $pinkel->anggota->alamat }}</span></td>
+            <td height="0" colspan="4"><span>: {{ $pinkel->anggota->alamat }}
+                    {{ $pinkel->anggota->d->sebutan_desa->sebutan_desa }}
+                    {{ $pinkel->anggota->d->nama_desa }}</span></td>
         </tr>
         <tr>
             <td width="4%" align="right">6.</td>
