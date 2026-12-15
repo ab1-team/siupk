@@ -156,7 +156,7 @@
                 <td width="120" style="vertical-align: top;">Alamat </td>
                 <td align="center">:</td>
                 <td>{{ $pinkel->anggota->alamat }} {{ $pinkel->anggota->d->sebutan_desa->sebutan_desa }}
-                    {{ $pinkel->anggota->d->desa }} {{ $kec->sebutan_kec }} {{ $kec->nama_kec }}
+                    {{ $pinkel->anggota->d->nama_desa }} {{ $kec->sebutan_kec }} {{ $kec->nama_kec }}
                     {{ $nama_kabupaten }} </td>
             </tr>
             <tr>
@@ -203,7 +203,7 @@
             <tr>
                 <td width="200"align="center" colspan="1">&nbsp;</td>
                 <td align="center">
-                    {{ $pinkel->anggota->d->sebutan_desa->sebutan_kades }} {{ $pinkel->anggota->d->desa }}
+                    {{ $pinkel->anggota->d->sebutan_desa->sebutan_kades }} {{ $pinkel->anggota->d->nama_desa }}
                 </td>
             </tr>
             <tr>

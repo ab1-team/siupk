@@ -50,7 +50,7 @@
         <tr>
             <td>Desa/Kelurahan</td>
             <td width="5">:</td>
-            <td style="font-weight: bold;">{{ $pinkel->anggota->d->desa }}</td>
+            <td style="font-weight: bold;">{{ $pinkel->anggota->d->nama_desa }}</td>
 
             <td>&nbsp;</td>
 

@@ -37,7 +37,7 @@
             <td>Alamat Rumah</td>
             <td align="right">:</td>
             <td>{{ $pinkel->anggota->alamat}} {{ $pinkel->anggota->d->sebutan_desa->sebutan_desa }}
-                {{ $pinkel->anggota->d->desa }} {{$kec->sebutan_kec }} {{ $kec->nama_kec }}
+                {{ $pinkel->anggota->d->nama_desa }} {{$kec->sebutan_kec }} {{ $kec->nama_kec }}
                 {{ $nama_kabupaten }} </td>
         </tr>
         <tr>
