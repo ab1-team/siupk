@@ -1929,16 +1929,15 @@ class PelaporanController extends Controller
         $data['judul'] = 'Laporan Tahunan';
         $data['sub_judul'] = 'Tahun ' . Tanggal::tahun($tgl);
         $data['tgl'] = Tanggal::tahun($tgl);
-        $awal_bulan = $thn . '00-00';
+        $awal_bulan = null;
         if ($data['bulanan']) {
             $tgl = $thn . '-' . $bln . '-';
             $data['judul'] = 'Laporan Bulanan';
             $data['sub_judul'] = 'Bulan ' . Tanggal::namaBulan($tgl) . ' ' . Tanggal::tahun($tgl);
             $data['tgl'] = Tanggal::namaBulan($tgl) . ' ' . Tanggal::tahun($tgl);
-            $bulan_lalu = date('m', strtotime('-1 month', strtotime($tgl . '01')));
-            $awal_bulan = $thn . '-' . $bulan_lalu . '-' . date('t', strtotime($thn . '-' . $bulan_lalu));
-            if ($bln == 1) {
-                $awal_bulan = $thn . '00-00';
+            if ($bln != 1) {
+                $bulan_lalu = date('m', strtotime('-1 month', strtotime($tgl . '01')));
+                $awal_bulan = $thn . '-' . $bulan_lalu . '-' . date('t', strtotime($thn . '-' . $bulan_lalu));
             }
         }
 
@@ -1947,13 +1946,15 @@ class PelaporanController extends Controller
             $data['judul'] = 'Laporan Harian';
             $data['sub_judul'] = 'Tanggal ' . $hari . ' ' . Tanggal::namaBulan($tgl) . ' ' . Tanggal::tahun($tgl);
             $data['tgl'] = Tanggal::tglLatin($tgl);
-            $awal_bulan = $tgl;
             if ($tgl != $thn . '-01-01') {
                 $awal_bulan = date('Y-m-d', strtotime('-1 day', strtotime($tgl)));
             }
         }
 
         $data['rek'] = Rekening::aktif()->where('kode_akun', $data['kode_akun'])->first();
+        if (!$data['rek']) {
+            abort(404);
+        }
         $data['kode_akun'] = Rekening::aktif()->where([
             ['lev1', $data['rek']->lev1],
             ['lev2', $data['rek']->lev2],
@@ -1966,13 +1967,8 @@ class PelaporanController extends Controller
         })->with('user')->orderBy('tgl_transaksi', 'ASC')->orderBy('urutan', 'ASC')->orderBy('idt', 'ASC')->get();
 
         $data['saldo'] = $keuangan->saldoAwal($data['tgl_kondisi'], $data['kode_akun']);
-        $data['d_bulan_lalu'] = $keuangan->saldoD($awal_bulan, $data['kode_akun']);
-        $data['k_bulan_lalu'] = $keuangan->saldoK($awal_bulan, $data['kode_akun']);
-
-        if ($tgl == $thn . '-01-01') {
-            $data['d_bulan_lalu'] = '0';
-            $data['k_bulan_lalu'] = '0';
-        }
+        $data['d_bulan_lalu'] = $awal_bulan ? $keuangan->saldoD($awal_bulan, $data['kode_akun']) : 0;
+        $data['k_bulan_lalu'] = $awal_bulan ? $keuangan->saldoK($awal_bulan, $data['kode_akun']) : 0;
 
         $view = view('pelaporan.view.buku_besar', $data)->render();
 

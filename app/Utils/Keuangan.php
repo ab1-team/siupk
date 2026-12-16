@@ -159,8 +159,16 @@ class Keuangan
     // Sum Saldo Debit
     public function saldoD($tgl_kondisi, $kode_akun)
     {
-        $thn_kondisi = explode('-', $tgl_kondisi)[0];
+        $tgl_kondisi = (string) $tgl_kondisi;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_kondisi)) {
+            return 0;
+        }
+
+        $thn_kondisi = substr($tgl_kondisi, 0, 4);
         $awal_tahun = $thn_kondisi . '-01-01';
+        if ($tgl_kondisi < $awal_tahun) {
+            return 0;
+        }
 
         if (is_array($kode_akun)) {
             $trx = Transaksi::whereIn('rekening_debit', $kode_akun)->whereBetween('tgl_transaksi', [$awal_tahun, $tgl_kondisi])->sum('jumlah');
@@ -174,8 +182,16 @@ class Keuangan
     // Sum Saldo Kredit
     public function saldoK($tgl_kondisi, $kode_akun)
     {
-        $thn_kondisi = explode('-', $tgl_kondisi)[0];
+        $tgl_kondisi = (string) $tgl_kondisi;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_kondisi)) {
+            return 0;
+        }
+
+        $thn_kondisi = substr($tgl_kondisi, 0, 4);
         $awal_tahun = $thn_kondisi . '-01-01';
+        if ($tgl_kondisi < $awal_tahun) {
+            return 0;
+        }
 
         if (is_array($kode_akun)) {
             $trx = Transaksi::whereIn('rekening_kredit', $kode_akun)->whereBetween('tgl_transaksi', [$awal_tahun, $tgl_kondisi])->sum('jumlah');
@@ -320,8 +336,8 @@ class Keuangan
             ])->first();
 
             return [
-                'debit' => floatval($saldo->debit),
-                'kredit' => floatval($saldo->kredit)
+                'debit' => floatval($saldo->debit ?? 0),
+                'kredit' => floatval($saldo->kredit ?? 0)
             ];
         }
     }
@@ -345,8 +361,8 @@ class Keuangan
         ])->first();
 
         return [
-            'debit' => floatval($saldo->debit),
-            'kredit' => floatval($saldo->kredit)
+            'debit' => floatval($saldo->debit ?? 0),
+            'kredit' => floatval($saldo->kredit ?? 0)
         ];
     }
 

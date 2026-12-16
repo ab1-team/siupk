@@ -1,13 +1,17 @@
 @php
     use App\Utils\Tanggal;
+    $saldo_debit = floatval($saldo['debit'] ?? 0);
+    $saldo_kredit = floatval($saldo['kredit'] ?? 0);
+    $d_bulan_lalu = floatval($d_bulan_lalu ?? 0);
+    $k_bulan_lalu = floatval($k_bulan_lalu ?? 0);
     $total_saldo = 0;
 
     if ($rek->jenis_mutasi == 'debet') {
-        $saldo_awal_tahun = $saldo['debit'] - $saldo['kredit'];
+        $saldo_awal_tahun = $saldo_debit - $saldo_kredit;
         $saldo_awal_bulan = $d_bulan_lalu - $k_bulan_lalu;
         $total_saldo = $saldo_awal_tahun + $saldo_awal_bulan;
     } else {
-        $saldo_awal_tahun = $saldo['kredit'] - $saldo['debit'];
+        $saldo_awal_tahun = $saldo_kredit - $saldo_debit;
         $saldo_awal_bulan = $k_bulan_lalu - $d_bulan_lalu;
         $total_saldo = $saldo_awal_tahun + $saldo_awal_bulan;
     }
@@ -47,8 +51,8 @@
                 <td align="center"></td>
                 <td>Komulatif Transaksi Awal Tahun {{ $tahun }}</td>
                 <td>&nbsp;</td>
-                <td align="right">{{ number_format($saldo['debit'], 2) }}</td>
-                <td align="right">{{ number_format($saldo['kredit'], 2) }}</td>
+                <td align="right">{{ number_format($saldo_debit, 2) }}</td>
+                <td align="right">{{ number_format($saldo_kredit, 2) }}</td>
                 <td align="right">{{ number_format($saldo_awal_tahun, 2) }}</td>
                 <td align="center"></td>
             </tr>
@@ -67,14 +71,15 @@
 
             @foreach ($transaksi as $trx)
                 @php
+                    $jumlah = floatval($trx->jumlah);
                     if ($trx->rekening_debit == $rek->kode_akun) {
                         $ref = $trx->rekening_kredit;
-                        $debit = $trx->jumlah;
+                        $debit = $jumlah;
                         $kredit = 0;
                     } else {
                         $ref = $trx->rekening_debit;
                         $debit = 0;
-                        $kredit = $trx->jumlah;
+                        $kredit = $jumlah;
                     }
 
                     if ($rek->jenis_mutasi == 'debet') {
@@ -188,10 +193,10 @@
                     <b>Total Transaksi Komulatif sampai dengan Tahun {{ $tahun }}</b>
                 </td>
                 <td align="right">
-                    <b>{{ number_format($saldo['debit'] + $d_bulan_lalu + $total_debit, 2) }}</b>
+                    <b>{{ number_format($saldo_debit + $d_bulan_lalu + $total_debit, 2) }}</b>
                 </td>
                 <td align="right">
-                    <b>{{ number_format($saldo['kredit'] + $k_bulan_lalu + $total_kredit, 2) }}</b>
+                    <b>{{ number_format($saldo_kredit + $k_bulan_lalu + $total_kredit, 2) }}</b>
                 </td>
             </tr>
         </tbody>

@@ -1803,16 +1803,15 @@ class TransaksiController extends Controller
         $data['judul'] = 'Laporan Tahunan';
         $data['sub_judul'] = 'Tahun ' . Tanggal::tahun($tgl);
         $data['tgl'] = Tanggal::tahun($tgl);
-        $awal_bulan = $thn . '00-00';
+        $awal_bulan = null;
         if ($data['bulanan']) {
             $tgl = $thn . '-' . $bln . '-';
             $data['judul'] = 'Laporan Bulanan';
             $data['sub_judul'] = 'Bulan ' . Tanggal::namaBulan($tgl) . ' ' . Tanggal::tahun($tgl);
             $data['tgl'] = Tanggal::namaBulan($tgl) . ' ' . Tanggal::tahun($tgl);
-            $bulan_lalu = date('m', strtotime('-1 month', strtotime($tgl . '01')));
-            $awal_bulan = $thn . '-' . $bulan_lalu . '-' . date('t', strtotime($thn . '-' . $bulan_lalu));
-            if ($bln == 1) {
-                $awal_bulan = $thn . '00-00';
+            if ($bln != 1) {
+                $bulan_lalu = date('m', strtotime('-1 month', strtotime($tgl . '01')));
+                $awal_bulan = $thn . '-' . $bulan_lalu . '-' . date('t', strtotime($thn . '-' . $bulan_lalu));
             }
         }
 
@@ -1821,7 +1820,9 @@ class TransaksiController extends Controller
             $data['judul'] = 'Laporan Harian';
             $data['sub_judul'] = 'Tanggal ' . $hari . ' ' . Tanggal::namaBulan($tgl) . ' ' . Tanggal::tahun($tgl);
             $data['tgl'] = Tanggal::tglLatin($tgl);
-            $awal_bulan = date('Y-m-d', strtotime('-1 day', strtotime($tgl)));
+            if ($tgl != $thn . '-01-01') {
+                $awal_bulan = date('Y-m-d', strtotime('-1 day', strtotime($tgl)));
+            }
         }
 
         $data['tgl_kondisi'] = $data['tahun'] . '-' . $data['bulan'] . '-' . $data['hari'];
@@ -1830,14 +1831,17 @@ class TransaksiController extends Controller
         $data['is_ben'] = (auth()->guard('web')->user()->level == 1 && (auth()->guard('web')->user()->jabatan == 3)) ? true : false;
 
         $data['rek'] = Rekening::where('kode_akun', $data['kode_akun'])->first();
+        if (!$data['rek']) {
+            abort(404);
+        }
         $data['transaksi'] = Transaksi::where('tgl_transaksi', 'LIKE', '%' . $tgl . '%')->where(function ($query) use ($data) {
             $query->where('rekening_debit', $data['kode_akun'])->orwhere('rekening_kredit', $data['kode_akun']);
         })->with('user')->orderBy('tgl_transaksi', 'ASC')->orderBy('urutan', 'ASC')->orderBy('idt', 'ASC')->get();
 
         $data['keuangan'] = $keuangan;
         $data['saldo'] = $keuangan->saldoAwal($data['tgl_kondisi'], $data['kode_akun']);
-        $data['d_bulan_lalu'] = $keuangan->saldoD($awal_bulan, $data['kode_akun']);
-        $data['k_bulan_lalu'] = $keuangan->saldoK($awal_bulan, $data['kode_akun']);
+        $data['d_bulan_lalu'] = $awal_bulan ? $keuangan->saldoD($awal_bulan, $data['kode_akun']) : 0;
+        $data['k_bulan_lalu'] = $awal_bulan ? $keuangan->saldoK($awal_bulan, $data['kode_akun']) : 0;
 
         return [
             'label' => '<i class="fas fa-book"></i> ' . $data['rek']->kode_akun . ' - ' . $data['rek']->nama_akun . ' ' . $data['sub_judul'],
@@ -2346,42 +2350,51 @@ class TransaksiController extends Controller
             $hari = $data['hari'];
 
             $tgl = $thn . '-' . $bln . '-';
-            $bulan_lalu = date('m', strtotime('-1 month', strtotime($tgl . '01')));
-            $awal_bulan = $thn . '-' . $bulan_lalu . '-' . date('t', strtotime($thn . '-' . $bulan_lalu));
-            if ($bln == 1) {
-                $awal_bulan = $thn . '00-00';
+            $awal_bulan = null;
+            if ($bln != 1) {
+                $bulan_lalu = date('m', strtotime('-1 month', strtotime($tgl . '01')));
+                $awal_bulan = $thn . '-' . $bulan_lalu . '-' . date('t', strtotime($thn . '-' . $bulan_lalu));
             }
 
             $data['tgl_kondisi'] = $tgl;
             $data['rek'] = Rekening::where('kode_akun', $data['kode_akun'])->first();
+            if (!$data['rek']) {
+                return response()->json(['saldo' => 0]);
+            }
             $data['transaksi'] = Transaksi::where('tgl_transaksi', 'LIKE', '%' . $tgl . '%')->where(function ($query) use ($data) {
                 $query->where('rekening_debit', $data['kode_akun'])->orwhere('rekening_kredit', $data['kode_akun']);
             })->with('user')->orderBy('tgl_transaksi', 'ASC')->orderBy('urutan', 'ASC')->orderBy('idt', 'ASC')->get();
 
             $data['keuangan'] = $keuangan;
             $data['saldo'] = $keuangan->saldoAwal($data['tgl_kondisi'], $data['kode_akun']);
-            $data['d_bulan_lalu'] = $keuangan->saldoD($awal_bulan, $data['kode_akun']);
-            $data['k_bulan_lalu'] = $keuangan->saldoK($awal_bulan, $data['kode_akun']);
+            $data['d_bulan_lalu'] = $awal_bulan ? $keuangan->saldoD($awal_bulan, $data['kode_akun']) : 0;
+            $data['k_bulan_lalu'] = $awal_bulan ? $keuangan->saldoK($awal_bulan, $data['kode_akun']) : 0;
+
+            $saldo_debit = floatval($data['saldo']['debit'] ?? 0);
+            $saldo_kredit = floatval($data['saldo']['kredit'] ?? 0);
+            $d_bulan_lalu = floatval($data['d_bulan_lalu'] ?? 0);
+            $k_bulan_lalu = floatval($data['k_bulan_lalu'] ?? 0);
 
             if ($data['rek']->jenis_mutasi == 'debet') {
-                $saldo_awal_tahun = $data['saldo']['debit'] - $data['saldo']['kredit'];
-                $saldo_awal_bulan = $data['d_bulan_lalu'] - $data['k_bulan_lalu'];
+                $saldo_awal_tahun = $saldo_debit - $saldo_kredit;
+                $saldo_awal_bulan = $d_bulan_lalu - $k_bulan_lalu;
                 $total_saldo = $saldo_awal_tahun + $saldo_awal_bulan;
             } else {
-                $saldo_awal_tahun = $data['saldo']['kredit'] - $data['saldo']['debit'];
-                $saldo_awal_bulan = $data['k_bulan_lalu'] - $data['d_bulan_lalu'];
+                $saldo_awal_tahun = $saldo_kredit - $saldo_debit;
+                $saldo_awal_bulan = $k_bulan_lalu - $d_bulan_lalu;
                 $total_saldo = $saldo_awal_tahun + $saldo_awal_bulan;
             }
 
             foreach ($data['transaksi'] as $trx) {
+                $jumlah = floatval($trx->jumlah);
                 if ($trx->rekening_debit == $data['rek']->kode_akun) {
                     $ref = $trx->rekening_kredit;
-                    $debit = $trx->jumlah;
+                    $debit = $jumlah;
                     $kredit = 0;
                 } else {
                     $ref = $trx->rekening_debit;
                     $debit = 0;
-                    $kredit = $trx->jumlah;
+                    $kredit = $jumlah;
                 }
 
                 if ($data['rek']->jenis_mutasi == 'debet') {
