@@ -29,6 +29,7 @@ use App\Models\Simpanan;
 use App\Models\Transaksi;
 use App\Models\User;
 use App\Utils\Keuangan;
+use App\Utils\PinjamanAktif;
 use App\Utils\ReportAggregator;
 use App\Utils\Tanggal;
 use DB;
@@ -473,26 +474,12 @@ class PelaporanController extends Controller
                     ->join($tb_angg, $tb_angg . '.id', '=', $tb_pinj_i . '.nia')
                     ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
-                        $query->where([
-                            [$data['tb_pinj_i'] . '.status', 'A'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_cair', '<=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinj_i'] . '.status', 'L'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinj_i'] . '.status', 'R'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinj_i'] . '.status', 'H'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ]);
-                    })
-                    ->orderBy($tb_angg . '.desa', 'ASC')
+                    ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')
+                    ->where($tb_pinj_i . '.jenis_pinjaman', 'I');
+
+                PinjamanAktif::filter($query, $tb_pinj_i, $data['tgl_kondisi']);
+
+                $query->orderBy($tb_angg . '.desa', 'ASC')
                     ->orderBy($tb_pinj_i . '.tgl_cair', 'ASC');
             },
             'pinjaman_individu.saldo' => function ($query) use ($data) {
@@ -520,22 +507,11 @@ class PelaporanController extends Controller
                     ->join($tb_kel, $tb_kel . '.id', '=', $tb_pinkel . '.id_kel')
                     ->join('desa', $tb_kel . '.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-                    ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
-                        $query->where([
-                            [$data['tb_pinkel'] . '.status', 'A'],
-                            [$data['tb_pinkel'] . '.tgl_cair', '<=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'L'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'R'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'H'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ]);
-                    })
-                    ->orderBy($tb_kel . '.desa', 'ASC')
+                    ->where($tb_pinkel . '.sistem_angsuran', '!=', '12');
+
+                PinjamanAktif::filter($query, $tb_pinkel, $data['tgl_kondisi']);
+
+                $query->orderBy($tb_kel . '.desa', 'ASC')
                     ->orderBy($tb_pinkel . '.tgl_cair', 'ASC');
             },
             'pinjaman_kelompok.saldo' => function ($query) use ($data) {
@@ -2117,22 +2093,11 @@ class PelaporanController extends Controller
                         $bulan = $data['tahun'] . '-' . $data['bulan'];
                         $query->whereBetween('tgl_transaksi', [$bulan . '-01', $bulan . '-' . date('t', strtotime($bulan . '-01'))]);
                     }], 'realisasi_jasa')
-                    ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
-                        $query->where([
-                            [$data['tb_pinkel'] . '.status', 'A'],
-                            [$data['tb_pinkel'] . '.tgl_cair', '<=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'L'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'R'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'H'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ]);
-                    })
-                    ->orderBy($tb_kel . '.desa', 'ASC')
+                    ->where($tb_pinkel . '.sistem_angsuran', '!=', '12');
+
+                PinjamanAktif::filter($query, $tb_pinkel, $data['tgl_kondisi']);
+
+                $query->orderBy($tb_kel . '.desa', 'ASC')
                     ->orderBy($tb_pinkel . '.tgl_cair', 'ASC');
             },
             'pinjaman_kelompok.saldo' => function ($query) use ($data) {
@@ -2191,26 +2156,12 @@ class PelaporanController extends Controller
                     ->withSum(['real_i' => function ($query) use ($data) {
                         $query->where('tgl_transaksi', 'LIKE', '%' . $data['tahun'] . '-' . $data['bulan'] . '-%');
                     }], 'realisasi_jasa')
-                    ->where($tb_pinj_i . '.jenis_pinjaman', 'I')->where($tb_pinj_i . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
-                        $query->where([
-                            [$data['tb_pinj_i'] . '.status', 'A'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_cair', '<=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinj_i'] . '.status', 'L'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinj_i'] . '.status', 'R'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinj_i'] . '.status', 'H'],
-                            [$data['tb_pinj_i'] . '.jenis_pinjaman', 'I'],
-                            [$data['tb_pinj_i'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ]);
-                    })
-                    ->orderBy($tb_angg . '.desa', 'ASC')
+                    ->where($tb_pinj_i . '.jenis_pinjaman', 'I')
+                    ->where($tb_pinj_i . '.sistem_angsuran', '!=', '12');
+
+                PinjamanAktif::filter($query, $tb_pinj_i, $data['tgl_kondisi']);
+
+                $query->orderBy($tb_angg . '.desa', 'ASC')
                     ->orderBy($tb_pinj_i . '.tgl_cair', 'ASC');
             },
             'pinjaman_individu.saldo' => function ($query) use ($data) {
@@ -2277,25 +2228,13 @@ private function pemanfaat_aktif(array $data)
             ->join($tb_kel, $tb_kel . '.id', '=', $tb_pinj . '.id_kel')
             ->join('desa', $tb_angg . '.desa', '=', 'desa.kd_desa')
             ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
-            ->where($tb_pinj . '.sistem_angsuran', '!=', '12')
-            ->where(function ($query) use ($data) {
-                $query->where([
-                    [$data['tb_pinj'] . '.status', 'A'],
-                    [$data['tb_pinj'] . '.tgl_cair', '<=', $data['tgl_kondisi']]
-                ])->orwhere([
-                    [$data['tb_pinj'] . '.status', 'L'],
-                    [$data['tb_pinj'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                ])->orwhere([
-                    [$data['tb_pinj'] . '.status', 'R'],
-                    [$data['tb_pinj'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                ])->orwhere([
-                    [$data['tb_pinj'] . '.status', 'H'],
-                    [$data['tb_pinj'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                ]);
-            })
-            ->orderBy($tb_angg . '.desa', 'ASC')
-            ->orderBy($tb_pinj . '.id_kel', 'ASC')
-            ->orderBy($tb_pinj . '.tgl_cair', 'ASC');
+            ->where($tb_pinj . '.sistem_angsuran', '!=', '12');
+
+            PinjamanAktif::filter($query, $tb_pinj, $data['tgl_kondisi']);
+
+            $query->orderBy($tb_angg . '.desa', 'ASC')
+                ->orderBy($tb_pinj . '.id_kel', 'ASC')
+                ->orderBy($tb_pinj . '.tgl_cair', 'ASC');
         }
     ])->get();
 
@@ -3838,22 +3777,11 @@ private function pemanfaat_aktif(array $data)
                         $bulan = $data['tahun'] . '-' . $data['bulan'];
                         $query->whereBetween('tgl_transaksi', [$bulan . '-01', $bulan . '-' . date('t', strtotime($bulan . '-01'))]);
                     }], 'realisasi_jasa')
-                    ->where($tb_pinkel . '.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
-                        $query->where([
-                            [$data['tb_pinkel'] . '.status', 'A'],
-                            [$data['tb_pinkel'] . '.tgl_cair', '<=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'L'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'R'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ])->orwhere([
-                            [$data['tb_pinkel'] . '.status', 'H'],
-                            [$data['tb_pinkel'] . '.tgl_lunas', '>=', $data['tgl_kondisi']]
-                        ]);
-                    })
-                    ->orderBy($tb_kel . '.desa', 'ASC')
+                    ->where($tb_pinkel . '.sistem_angsuran', '!=', '12');
+
+                PinjamanAktif::filter($query, $tb_pinkel, $data['tgl_kondisi']);
+
+                $query->orderBy($tb_kel . '.desa', 'ASC')
                     //->orderBy($tb_pinkel . '.id_kel', 'ASC')
                     ->orderBy($tb_pinkel . '.tgl_cair', 'ASC');
             },
