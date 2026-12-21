@@ -958,7 +958,7 @@ class PinjamanKelompokController extends Controller
             'id_user' => auth()->user()->id
         ]);
 
-        $this->generate($pinjaman->id, null, null, null, null);
+        $this->generate($pinjaman->id, null, null, null, null, true);
         
         return response()->json([
             'success' => true,
@@ -2337,7 +2337,7 @@ class PinjamanKelompokController extends Controller
         return view('perguliran.dokumen.cetak_kartu_angsuran', $data);
     }
 
-    public function generate($id_pinj, $pinkel = null, $alokasi = null, $tgl = null, $pros_jasa = null)
+    public function generate($id_pinj, $pinkel = null, $alokasi = null, $tgl = null, $pros_jasa = null, $save = false)
     {//
         $rencana = [];
         $kec = Kecamatan::where('id', Session::get('lokasi'))->first();
@@ -2513,7 +2513,7 @@ class PinjamanKelompokController extends Controller
 
         $ra['alokasi'] = $alokasi;
 
-        if (request()->get('save')) {
+        if (request()->has('save') || $save) {
             $insert_ra = [];
 
             RencanaAngsuran::where('loan_id', $id_pinj)->delete();
