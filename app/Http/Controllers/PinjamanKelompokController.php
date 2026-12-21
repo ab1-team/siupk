@@ -667,6 +667,7 @@ class PinjamanKelompokController extends Controller
             ];
 
             PinjamanAnggota::where('id_pinkel', $perguliran->id)->update([
+                'tgl_cair' => Tanggal::tglNasional($data[$tgl]),
                 'status' => 'A'
             ]);
 
@@ -698,6 +699,7 @@ class PinjamanKelompokController extends Controller
                     if ($val == '') $val = 0;
                     PinjamanAnggota::where('id', $idpa)->update([
                         $tgl => Tanggal::tglNasional($data[$tgl]),
+                        'tgl_cair' => Tanggal::tglNasional($data['tgl_cair']),
                         $alokasi => $val,
                         'status' => $data['status']
                     ]);
@@ -797,10 +799,15 @@ class PinjamanKelompokController extends Controller
         $pinkel = PinjamanKelompok::where('id', $id)->with('kelompok')->first();
 
         $wt_cair = $data['waktu'] . '_' . $data['tempat'];
+        $tgl_cair = Tanggal::tglNasional($data['tgl_cair']);
         $pinjaman = PinjamanKelompok::where('id', $id)->update([
             'spk_no' => $data['spk_no'],
-            'tgl_cair' => Tanggal::tglNasional($data['tgl_cair']),
+            'tgl_cair' => $tgl_cair,
             'wt_cair' => $wt_cair
+        ]);
+
+        PinjamanAnggota::where('id_pinkel', $id)->update([
+            'tgl_cair' => $tgl_cair
         ]);
 
         $this->generate($id);
