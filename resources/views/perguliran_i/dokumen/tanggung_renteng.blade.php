@@ -105,7 +105,11 @@
                     </tr>
                     <tr>
                         <td align="center">
-                            {{ $pinkel->kelompok->d->sebutan_desa->sebutan_kades }} {{ $pinkel->kelompok->d->nama_desa }}
+                            @if (session('lokasi') == 197)
+                                {{ $kec->sebutan_level_1 }} {{ $kec->nama_lembaga_sort }}
+                            @else
+                                {{ $pinkel->kelompok->d->sebutan_desa->sebutan_kades }} {{ $pinkel->kelompok->d->nama_desa }}
+                            @endif
                         </td>
                         <td align="center">Ketua Kelompok {{ $pinkel->kelompok->nama_kelompok }}</td>
                     </tr>
@@ -114,9 +118,13 @@
                     </tr>
                     <tr>
                         <td align="center">
-                            <b>{{ $pinkel->kelompok->d->kades }}</b>
-                            @if ($pinkel->kelompok->d->nip)
-                                <div><small>NIP. {{ $pinkel->kelompok->d->nip }}</small></div>
+                            @if (session('lokasi') == 197)
+                                <b>{{ $dir->namadepan ?? '' }} {{ $dir->namabelakang ?? '' }}</b>
+                            @else
+                                <b>{{ $pinkel->kelompok->d->kades }}</b>
+                                @if ($pinkel->kelompok->d->nip)
+                                    <div><small>NIP. {{ $pinkel->kelompok->d->nip }}</small></div>
+                                @endif
                             @endif
                         </td>
                         <td align="center">
