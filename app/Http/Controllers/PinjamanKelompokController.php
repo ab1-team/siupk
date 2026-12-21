@@ -881,9 +881,8 @@ class PinjamanKelompokController extends Controller
         $pinkel = PinjamanKelompok::where('id', $id)->with([
             'kelompok',
             'sis_pokok',
-            'sis_jasa',
-            'pinjaman_anggota'
-        ])->withCount('pinjaman_anggota')->first();
+            'sis_jasa'
+        ])->first();
 
         $rekening_1 = '1.1.01.' . str_pad($pinkel->jpp->kode + 1, 2, '0', STR_PAD_LEFT);
         $rekening_2 = '1.1.03.' . str_pad($pinkel->jpp->kode, 2, '0', STR_PAD_LEFT);
@@ -959,45 +958,6 @@ class PinjamanKelompokController extends Controller
             'id_user' => auth()->user()->id
         ]);
 
-        $pinjaman_anggota = PinjamanAnggota::where([
-            ['id_pinkel', $pinkel->id],
-            ['status', 'R']
-        ])->get();
-        foreach ($pinjaman_anggota as $pa) {
-            $pinjaman_anggota = [
-                'jenis_pinjaman' => $pa->jenis_pinjaman,
-                'id_kel' => $pa->id_kel,
-                'id_pinkel' => $pinjaman->id,
-                'jenis_pp' => $pa->jenis_pp,
-                'nia' => $pa->nia,
-                'tgl_proposal' => Tanggal::tglNasional($tgl_resceduling),
-                'tgl_verifikasi' => Tanggal::tglNasional($tgl_resceduling),
-                'tgl_dana' => Tanggal::tglNasional($tgl_resceduling),
-                'tgl_tunggu' => Tanggal::tglNasional($tgl_resceduling),
-                'tgl_cair' => Tanggal::tglNasional($tgl_resceduling),
-                'tgl_lunas' => Tanggal::tglNasional($tgl_resceduling),
-                'proposal' => $pengajuan / $pinkel->pinjaman_anggota_count,
-                'verifikasi' => $pengajuan / $pinkel->pinjaman_anggota_count,
-                'alokasi' => $pengajuan / $pinkel->pinjaman_anggota_count,
-                'kom_pokok' => $pa->kom_pokok,
-                'kom_jasa' => $pa->kom_jasa,
-                'spk_no' => $pinjaman->spk_no,
-                'sumber' => $pa->sumber,
-                'pros_jasa' => $pros_jasa,
-                'jenis_jasa' => $pa->jenis_jasa,
-                'jangka' => $jangka,
-                'sistem_angsuran' => $sis_pokok,
-                'sa_jasa' => $sis_jasa,
-                'status' => 'A',
-                'jaminan' => $pinjaman->jaminan ?: '0',
-                'catatan_verifikasi' => $pinjaman->catatan_verifikasi,
-                'lu' => $pinjaman->lu,
-                'user_id' => $pinjaman->user_id,
-            ];
-
-            $pinj_a = PinjamanAnggota::create($pinjaman_anggota);
-        }
-        
         $this->generate($pinjaman->id, null, null, null, null);
         
         return response()->json([
