@@ -1055,7 +1055,9 @@ class KeuanganOJK
         $tgl_lalu = date('Y-m-d', strtotime('-1 month', strtotime($tgl_kondisi)));
 
         $akun2 = AkunLevel2::where('lev1', '4')->orwhere('lev1', '5')->with([
-            'rek',
+            'rek' => function ($query) use ($tgl_kondisi) {
+                $query->aktif($tgl_kondisi);
+            },
             'rek.kom_saldo' => function ($query) use ($tahun, $bulan, $bulan_lalu, $hari) {
                 if ($bulan == '1' && $hari == '1') {
                     $query->where([
